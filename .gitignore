@@ -1,0 +1,40 @@
+﻿# ===== СЕКРЕТЫ — никогда в git =====
+REDSHIFT_FULL_CONTEXT.md
+REDSHIFT_*_CONTEXT*.md
+*_FULL_CONTEXT*.md
+*_CONTEXT*.md
+!README.md
+.env
+.env.*
+!.env.example
+*.secret
+config/credentials.json
+
+# ===== Сборка / Gradle =====
+.gradle/
+build/
+out/
+app/build/
+*/build/
+*.class
+*.jar
+
+# ===== Движок и бинарники =====
+engine/
+sing-box*
+*.exe
+*.msi
+
+# ===== IDE / ОС =====
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+
+# ===== Временное =====
+*.log
+*.tmp
+logs/
+temp/
