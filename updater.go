@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -133,13 +134,19 @@ func (a *App) InstallUpdate() error {
 
 	resume := a.core.Running()
 	if a.store != nil {
-		_ = a.store.Update(func(d *store.Data) { d.ResumeAfterUpdate = resume })
+		_ = a.store.Update(func(d *store.Data) {
+			d.ResumeAfterUpdate = resume
+			d.PendingUpdate = info.Version
+		})
 	}
 	a.progress("install", 100)
 	_ = a.core.Stop()
 	if err := exec.Command(path, "/S").Start(); err != nil {
 		if a.store != nil {
-			_ = a.store.Update(func(d *store.Data) { d.ResumeAfterUpdate = false })
+			_ = a.store.Update(func(d *store.Data) {
+				d.ResumeAfterUpdate = false
+				d.PendingUpdate = ""
+			})
 		}
 		return fmt.Errorf("не удалось запустить установщик: %w", err)
 	}
@@ -255,4 +262,32 @@ func (a *App) resumeAfterUpdate() {
 	}
 	_ = a.store.Update(func(d *store.Data) { d.ResumeAfterUpdate = false })
 	_, _ = a.Connect()
+}
+
+// checkUpdateOutcome runs at startup after an in-app update: the installer
+// relaunches whatever RedShift.exe ended up on disk, so a version mismatch
+// means the new files were not written.
+func (a *App) checkUpdateOutcome() {
+	if a.store == nil {
+		return
+	}
+	want := a.store.Snapshot().PendingUpdate
+	if want == "" {
+		return
+	}
+	_ = a.store.Update(func(d *store.Data) { d.PendingUpdate = "" })
+	if want == Version {
+		log.Printf("update: now running %s", Version)
+		return
+	}
+	log.Printf("update: FAILED, expected %s but running %s", want, Version)
+	a.mu.Lock()
+	a.lastErr = fmt.Sprintf("обновление до %s не установилось (запущена %s). Скачайте установщик с redpillcloud.ru/app или попробуйте ещё раз", want, Version)
+	a.mu.Unlock()
+}
+
+func removeOldExecutable() {
+	if p := selfPath(); p != "" {
+		_ = os.Remove(p + ".old")
+	}
 }

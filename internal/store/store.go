@@ -43,7 +43,8 @@ type Data struct {
 	SitesOnly   []sites.Entry `json:"sitesOnly"`
 	SitesExcept []sites.Entry `json:"sitesExcept"`
 
-	ResumeAfterUpdate bool `json:"resumeAfterUpdate,omitempty"`
+	ResumeAfterUpdate bool   `json:"resumeAfterUpdate,omitempty"`
+	PendingUpdate     string `json:"pendingUpdate,omitempty"`
 }
 
 func (d *Data) Sites(mode sites.Mode) []sites.Entry {

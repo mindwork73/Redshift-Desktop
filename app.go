@@ -75,6 +75,8 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 	a.store = st
+	removeOldExecutable()
+	a.checkUpdateOutcome()
 	a.tray = startTray(a)
 	_ = os.WriteFile(a.geoipPath(), geoipRu, 0o600)
 	go a.refreshStale()

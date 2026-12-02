@@ -46,6 +46,38 @@ ShowUninstDetails nevershow
     Sleep 500
 !macroend
 
+; An old RedShift.exe may stay locked for a few seconds after it was killed
+; (closing the TUN adapter delays process exit). Wait for it, and if it is
+; still locked, move it aside: Windows allows renaming a running executable,
+; so the new file can always be written.
+!macro freeExecutable
+    ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXECUTABLE}"
+        StrCpy $R1 0
+        ${Do}
+            ClearErrors
+            FileOpen $R0 "$INSTDIR\${PRODUCT_EXECUTABLE}" a
+            ${IfNot} ${Errors}
+                FileClose $R0
+                ${Break}
+            ${EndIf}
+            IntOp $R1 $R1 + 1
+            ${If} $R1 >= 30
+                ${Break}
+            ${EndIf}
+            nsExec::Exec 'taskkill /F /IM "${PRODUCT_EXECUTABLE}"'
+            Sleep 500
+        ${Loop}
+        Delete "$INSTDIR\${PRODUCT_EXECUTABLE}.old"
+        ClearErrors
+        FileOpen $R0 "$INSTDIR\${PRODUCT_EXECUTABLE}" a
+        ${If} ${Errors}
+            Rename "$INSTDIR\${PRODUCT_EXECUTABLE}" "$INSTDIR\${PRODUCT_EXECUTABLE}.old"
+        ${Else}
+            FileClose $R0
+        ${EndIf}
+    ${EndIf}
+!macroend
+
 Function .onInit
     !insertmacro wails.checkArchitecture
     SetRegView 64
@@ -61,7 +93,9 @@ Section
     !insertmacro wails.webview2runtime
 
     SetOutPath $INSTDIR
+    !insertmacro freeExecutable
     !insertmacro wails.files
+    Delete "$INSTDIR\${PRODUCT_EXECUTABLE}.old"
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     ${IfNot} ${Silent}
