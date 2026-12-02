@@ -1,0 +1,44 @@
+diff --git a/conn/bind_std.go b/conn/bind_std.go
+index 43ef9a2..20e9ef4 100644
+--- a/conn/bind_std.go
++++ b/conn/bind_std.go
+@@ -400,7 +400,7 @@ func (s *StdNetBind) receiveIP(
+ 		}
+ 	} else {
+ 		msg := &(*msgs)[0]
+-		msg.N, msg.NN, _, msg.Addr, err = conn.ReadMsgUDP(msg.Buffers[0], msg.OOB)
++		msg.N, msg.NN, _, msg.Addr, err = conn.ReadMsgUDP(msg.Buffers[0], nonEmptyOOB(msg.OOB))
+ 		if err != nil {
+ 			return 0, err
+ 		}
+@@ -634,7 +634,7 @@ func (s *StdNetBind) send(conn *net.UDPConn, pc batchWriter, msgs []ipv6.Message
+ 			return s.sendMsgX(conn, msgs)
+ 		}
+ 		for _, msg := range msgs {
+-			_, _, err = conn.WriteMsgUDP(msg.Buffers[0], msg.OOB, msg.Addr.(*net.UDPAddr))
++			_, _, err = conn.WriteMsgUDP(msg.Buffers[0], nonEmptyOOB(msg.OOB), msg.Addr.(*net.UDPAddr))
+ 			if err != nil {
+ 				break
+ 			}
+diff --git a/conn/oob_go126.go b/conn/oob_go126.go
+new file mode 100644
+index 0000000..42b445d
+--- /dev/null
++++ b/conn/oob_go126.go
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: MIT
++ *
++ * RedShift: Go 1.26 on Windows fails ReadMsgUDP/WriteMsgUDP with WSAEFAULT
++ * ("invalid pointer address") when the oob buffer is empty but non-nil
++ * (golang/go#77875): newWSAMsg lost the empty-buffer guard InitMsg had in
++ * Go 1.25. Pass nil instead of an empty control buffer.
++ */
++
++package conn
++
++func nonEmptyOOB(oob []byte) []byte {
++	if len(oob) == 0 {
++		return nil
++	}
++	return oob
++}

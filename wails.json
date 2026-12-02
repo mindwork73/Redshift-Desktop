@@ -1,0 +1,15 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "RedShift",
+  "outputfilename": "RedShift",
+  "frontend:install": "",
+  "frontend:build": "",
+  "author": { "name": "RedPill Cloud" },
+  "info": {
+    "companyName": "RedPill Cloud",
+    "productName": "RedShift",
+    "productVersion": "0.1.8",
+    "copyright": "RedPill Cloud",
+    "comments": "RedShift VPN for Windows"
+  }
+}

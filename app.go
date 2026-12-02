@@ -1,0 +1,401 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"redshift/internal/core"
+	"redshift/internal/singbox"
+	"redshift/internal/sites"
+	"redshift/internal/store"
+	"redshift/internal/sub"
+)
+
+const (
+	updateURL  = "https://www.redpillcloud.ru/app/latest.json"
+	probeURL   = "https://www.gstatic.com/generate_204"
+	botURL     = "https://t.me/redpillcloudbot"
+	refreshAge = 6 * time.Hour
+)
+
+type App struct {
+	ctx        context.Context
+	dir        string
+	store      *store.Store
+	core       core.Core
+	subs       *sub.Client
+	mu         sync.Mutex
+	activeID   string
+	lastErr    string
+	tray       *tray
+	upd        updater
+	healthStop context.CancelFunc
+}
+
+type State struct {
+	Version   string         `json:"version"`
+	Sources   []store.Source `json:"sources"`
+	Selected  string         `json:"selected"`
+	Settings  store.Settings `json:"settings"`
+	Connected bool           `json:"connected"`
+	ActiveID  string         `json:"activeId"`
+	Error     string         `json:"error,omitempty"`
+	IsAdmin   bool           `json:"isAdmin"`
+}
+
+func NewApp() *App { return &App{subs: sub.NewClient("RedShift-Desktop/" + Version)} }
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	dir, err := store.Dir()
+	if err != nil {
+		a.lastErr = err.Error()
+		return
+	}
+	a.dir = dir
+	a.openAppLog()
+	log.Printf("start: RedShift %s admin=%v", Version, isAdmin())
+	st, err := store.Open(dir)
+	if err != nil {
+		a.lastErr = err.Error()
+		return
+	}
+	a.store = st
+	a.tray = startTray(a)
+	_ = os.WriteFile(a.geoipPath(), geoipRu, 0o600)
+	go a.refreshStale()
+	go a.updateLoop()
+	if st.Snapshot().ResumeAfterUpdate {
+		go a.resumeAfterUpdate()
+	} else if st.Snapshot().Settings.AutoConnect {
+		go func() {
+			if _, err := a.Connect(); err != nil {
+				a.emit()
+			}
+		}()
+	}
+}
+
+func (a *App) shutdown(context.Context) { _ = a.core.Stop() }
+
+func (a *App) geoipPath() string { return filepath.Join(a.dir, "geoip-ru.srs") }
+
+func (a *App) emit() {
+	state := a.GetState()
+	if a.tray != nil {
+		a.tray.update(state, false)
+	}
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "state", state)
+	}
+}
+
+func (a *App) GetState() State {
+	s := State{Version: Version, IsAdmin: isAdmin()}
+	if a.store != nil {
+		d := a.store.Snapshot()
+		s.Sources, s.Selected, s.Settings = d.Sources, d.SelectedID, d.Settings
+	}
+	a.mu.Lock()
+	s.Connected, s.ActiveID, s.Error = a.core.Running(), a.activeID, a.lastErr
+	a.mu.Unlock()
+	return s
+}
+
+func (a *App) fail(err error) (State, error) {
+	log.Printf("error: %v", err)
+	a.mu.Lock()
+	a.lastErr = err.Error()
+	a.mu.Unlock()
+	a.emit()
+	return a.GetState(), err
+}
+
+func (a *App) clearError() {
+	a.mu.Lock()
+	a.lastErr = ""
+	a.mu.Unlock()
+}
+
+func (a *App) Import(input string) (State, error) {
+	if a.store == nil {
+		return a.fail(errors.New("хранилище не открыто"))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	res, err := a.subs.Import(ctx, input)
+	if err != nil {
+		return a.fail(err)
+	}
+	isLink := sub.IsDirectLink(input)
+	err = a.store.Update(func(d *store.Data) {
+		d.Upsert(store.Source{URL: res.URL, IsLink: isLink, Servers: res.Servers, Profile: res.Profile, UpdatedAt: time.Now()})
+		if isLink && len(res.Servers) > 0 {
+			d.SelectedID = res.Servers[0].ID
+		}
+	})
+	if err != nil {
+		return a.fail(err)
+	}
+	a.clearError()
+	a.emit()
+	return a.GetState(), nil
+}
+
+func (a *App) Refresh() (State, error) {
+	if a.store == nil {
+		return a.GetState(), nil
+	}
+	var errs []string
+	for _, src := range a.store.Snapshot().Sources {
+		if src.IsLink {
+			continue
+		}
+		if err := a.refreshSource(src.URL); err != nil {
+			errs = append(errs, err.Error())
+		}
+	}
+	if len(errs) > 0 {
+		return a.fail(errors.New(strings.Join(errs, "; ")))
+	}
+	a.clearError()
+	a.emit()
+	return a.GetState(), nil
+}
+
+func (a *App) refreshSource(u string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	res, err := a.subs.Fetch(ctx, u)
+	if err != nil {
+		return err
+	}
+	return a.store.Update(func(d *store.Data) {
+		d.Upsert(store.Source{URL: u, Servers: res.Servers, Profile: res.Profile, UpdatedAt: time.Now()})
+	})
+}
+
+func (a *App) refreshStale() {
+	for _, src := range a.store.Snapshot().Sources {
+		if !src.IsLink && time.Since(src.UpdatedAt) > refreshAge {
+			_ = a.refreshSource(src.URL)
+		}
+	}
+	a.emit()
+}
+
+func (a *App) RemoveSource(u string) (State, error) {
+	if err := a.store.Update(func(d *store.Data) { d.Remove(u) }); err != nil {
+		return a.fail(err)
+	}
+	a.emit()
+	return a.GetState(), nil
+}
+
+func (a *App) Select(id string) (State, error) {
+	if err := a.store.Update(func(d *store.Data) { d.SelectedID = id }); err != nil {
+		return a.fail(err)
+	}
+	if a.core.Running() {
+		return a.Connect()
+	}
+	a.emit()
+	return a.GetState(), nil
+}
+
+func (a *App) SaveSettings(s store.Settings) (State, error) {
+	if err := a.store.Update(func(d *store.Data) {
+		s.SiteMode = d.Settings.SiteMode
+		d.Settings = s
+	}); err != nil {
+		return a.fail(err)
+	}
+	if a.core.Running() {
+		return a.Connect()
+	}
+	a.emit()
+	return a.GetState(), nil
+}
+
+func (a *App) Connect() (State, error) {
+	if a.store == nil {
+		return a.fail(errors.New("хранилище не открыто"))
+	}
+	if !isAdmin() {
+		return a.fail(errors.New("нужны права администратора: перезапустите RedShift от имени администратора"))
+	}
+	d := a.store.Snapshot()
+	server, ok := d.Find(d.SelectedID)
+	if !ok {
+		return a.fail(errors.New("выберите сервер"))
+	}
+	if a.tray != nil {
+		a.tray.update(a.GetState(), true)
+	}
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "connecting")
+	}
+	opts := singbox.Options{
+		Mode:         singbox.RoutingMode(d.Settings.Mode),
+		BypassRussia: d.Settings.BypassRussia,
+		BlockAds:     d.Settings.BlockAds,
+		SiteMode:     d.Settings.SiteMode,
+		GeoIPRuPath:  a.geoipPath(),
+		LogLevel:     "debug",
+		LogPath:      a.coreLogPath(),
+		SelfPath:     selfPath(),
+	}
+	if d.Settings.QuietLog {
+		opts.LogLevel = "warn"
+	}
+	opts.SiteDomains, opts.SiteCIDRs = sites.Split(d.ActiveSites())
+	cfg, err := singbox.Build(server, opts)
+	if err != nil {
+		return a.fail(err)
+	}
+	_ = os.WriteFile(filepath.Join(a.dir, "last-config.json"), redact(cfg), 0o600)
+	_ = a.core.Stop()
+	_ = os.Rename(a.coreLogPath(), filepath.Join(a.dir, "core.prev.log"))
+	log.Printf("connect: server=%q proto=%s endpoint=%s:%d mode=%s sites=%s(%d)",
+		server.Name, server.Protocol, server.Address, server.Port, d.Settings.Mode, d.Settings.SiteMode, len(d.ActiveSites()))
+	if err := a.core.Start(cfg); err != nil {
+		return a.fail(fmt.Errorf("не удалось подключиться: %w", err))
+	}
+	log.Printf("connect: core started")
+	a.mu.Lock()
+	a.activeID, a.lastErr = server.ID, ""
+	a.mu.Unlock()
+	a.startHealth(server.ID)
+	a.emit()
+	return a.GetState(), nil
+}
+
+func (a *App) Disconnect() (State, error) {
+	a.stopHealth()
+	err := a.core.Stop()
+	a.mu.Lock()
+	a.activeID = ""
+	a.mu.Unlock()
+	if err != nil {
+		return a.fail(err)
+	}
+	a.clearError()
+	a.emit()
+	return a.GetState(), nil
+}
+
+func (a *App) TestConnection() (int, error) {
+	if !a.core.Running() {
+		return 0, errors.New("не подключено")
+	}
+	proxy, _ := url.Parse("http://127.0.0.1:" + strconv.Itoa(singbox.MixedPort))
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(proxy)}}
+	start := time.Now()
+	resp, err := client.Get(probeURL)
+	if err != nil {
+		log.Printf("probe: failed: %v", err)
+		return 0, errors.New("туннель поднят, но через него нет ответа (10 с). Подробности — в журнале core.log")
+	}
+	resp.Body.Close()
+	ms := int(time.Since(start).Milliseconds())
+	log.Printf("probe: ok %d ms", ms)
+	return ms, nil
+}
+
+func (a *App) PingServer(id string) (int, error) {
+	snap := a.store.Snapshot()
+	server, ok := snap.Find(id)
+	if !ok {
+		return 0, errors.New("сервер не найден")
+	}
+	if server.IsAmnezia() || server.Protocol == sub.ProtoHysteria2 {
+		return 0, errors.New("UDP")
+	}
+	start := time.Now()
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(server.Address, strconv.Itoa(server.Port)), 4*time.Second)
+	if err != nil {
+		return 0, err
+	}
+	conn.Close()
+	return int(time.Since(start).Milliseconds()), nil
+}
+
+func (a *App) OpenURL(u string) {
+	if strings.HasPrefix(u, "https://") {
+		runtime.BrowserOpenURL(a.ctx, u)
+	}
+}
+
+func (a *App) OpenBot() { runtime.BrowserOpenURL(a.ctx, botURL) }
+
+func (a *App) PasteFromClipboard() string {
+	text, _ := runtime.ClipboardGetText(a.ctx)
+	return strings.TrimSpace(text)
+}
+
+func newer(latest, current string) bool {
+	parse := func(v string) []int {
+		var out []int
+		for _, p := range strings.Split(strings.TrimPrefix(strings.TrimSpace(v), "v"), ".") {
+			n, _ := strconv.Atoi(strings.TrimFunc(p, func(r rune) bool { return r < '0' || r > '9' }))
+			out = append(out, n)
+		}
+		return out
+	}
+	l, c := parse(latest), parse(current)
+	for i := 0; i < len(l) || i < len(c); i++ {
+		var x, y int
+		if i < len(l) {
+			x = l[i]
+		}
+		if i < len(c) {
+			y = c[i]
+		}
+		if x != y {
+			return x > y
+		}
+	}
+	return false
+}
+
+func redact(cfg []byte) []byte {
+	var m map[string]any
+	if json.Unmarshal(cfg, &m) != nil {
+		return nil
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, val := range t {
+				switch k {
+				case "private_key", "pre_shared_key", "password", "uuid", "public_key":
+					t[k] = "***"
+				default:
+					walk(val)
+				}
+			}
+		case []any:
+			for _, x := range t {
+				walk(x)
+			}
+		}
+	}
+	walk(m)
+	out, _ := json.MarshalIndent(m, "", "  ")
+	return out
+}

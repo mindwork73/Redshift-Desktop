@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RedShift</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <header class="top">
+      <img src="logo.png" alt="" class="logo">
+      <span class="brand">RedShift</span>
+      <span class="spacer"></span>
+      <span id="admin-warning" class="chip warn" hidden>Нет прав администратора</span>
+    </header>
+
+    <section id="view-home" class="view">
+      <div id="update-banner" class="update-banner" hidden>
+        <div class="update-text">
+          <span id="update-title" class="server-name">Доступна новая версия</span>
+          <span id="update-sub" class="server-proto"></span>
+        </div>
+        <button id="update-install" class="primary">Обновить</button>
+      </div>
+      <div class="status-card">
+        <div id="status-label" class="status-label">Не подключено</div>
+        <button id="power" class="power" aria-label="Подключить">
+          <svg viewBox="0 0 24 24" width="54" height="54"><path d="M12 3v9" /><path d="M6.3 6.8a8 8 0 1 0 11.4 0" /></svg>
+        </button>
+        <div id="latency" class="latency"></div>
+      </div>
+      <button id="current-server" class="server-card">
+        <span id="current-flag" class="flag">🌐</span>
+        <span class="server-text">
+          <span id="current-name" class="server-name">Сервер не выбран</span>
+          <span id="current-proto" class="server-proto">Добавьте подписку или ключ</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <div id="profile" class="profile" hidden></div>
+      <div id="error" class="error" hidden></div>
+    </section>
+
+    <section id="view-servers" class="view" hidden>
+      <div class="row-head">
+        <h2>Серверы</h2>
+        <button id="refresh" class="ghost">Обновить</button>
+      </div>
+      <div id="server-list"></div>
+    </section>
+
+    <section id="view-add" class="view" hidden>
+      <h2>Добавить</h2>
+      <p class="hint">Вставьте ссылку подписки RedPill (из кабинета или бота) или ключ <code>vpn://</code> для AmneziaWG. Поддерживаются также <code>vless://</code>, <code>trojan://</code>, <code>hy2://</code>, <code>ss://</code>.</p>
+      <textarea id="import-input" rows="5" placeholder="https://www.redpillcloud.ru/sub/…  или  vpn://…"></textarea>
+      <div class="actions">
+        <button id="paste" class="ghost">Вставить из буфера</button>
+        <button id="import" class="primary">Добавить</button>
+      </div>
+      <button id="open-bot" class="link">Получить ключ в @redpillcloudbot</button>
+      <div id="sources"></div>
+    </section>
+
+    <section id="view-settings" class="view" hidden>
+      <h2>Настройки</h2>
+      <div class="group">
+        <label class="opt"><span>Маршрутизация</span>
+          <select id="set-mode">
+            <option value="rule">По правилам</option>
+            <option value="global">Весь трафик через VPN</option>
+          </select>
+        </label>
+        <label class="opt"><span>Российские сайты напрямую</span><input type="checkbox" id="set-ru"></label>
+        <label class="opt"><span>Блокировать рекламу</span><input type="checkbox" id="set-ads"></label>
+        <label class="opt"><span>Подключаться при запуске</span><input type="checkbox" id="set-auto"></label>
+      </div>
+      <p class="hint">Крестик окна сворачивает RedShift в трей — VPN продолжает работать. Выйти полностью: правый клик по значку в трее → «Выход».</p>
+      <button id="open-sites" class="server-card nav-row">
+        <span class="server-text">
+          <span class="server-name">Раздельное туннелирование по сайтам</span>
+          <span id="sites-summary" class="server-proto">Выключено</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
+      <button id="save-settings" class="primary wide">Сохранить</button>
+      <div class="group about">
+        <div>Версия <span id="version"></span></div>
+        <button id="check-update" class="ghost">Проверить обновления</button>
+        <label class="opt"><span>Подробный журнал (для диагностики)</span><input type="checkbox" id="set-verbose"></label>
+        <button id="open-logs" class="ghost">Открыть папку с журналами</button>
+        <div id="update-status" class="hint"></div>
+      </div>
+    </section>
+
+    <section id="view-sites" class="view" hidden>
+      <button id="sites-back" class="link back">‹ Настройки</button>
+      <h2>Раздельное туннелирование</h2>
+      <div class="group">
+        <label class="opt"><span>Включено</span><input type="checkbox" id="sites-enabled"></label>
+        <label class="opt"><span>Режим</span>
+          <select id="sites-mode">
+            <option value="only">Только сайты из списка через VPN</option>
+            <option value="except">Все сайты, кроме списка, через VPN</option>
+          </select>
+        </label>
+      </div>
+      <p id="sites-mode-hint" class="hint"></p>
+      <div class="add-row">
+        <input id="site-input" type="text" placeholder="Сайт или IP: youtube.com, 1.2.3.4, 10.0.0.0/8">
+        <button id="site-add" class="primary">Добавить</button>
+      </div>
+      <div class="list-toolbar">
+        <input id="site-search" type="search" placeholder="Поиск">
+        <span id="site-count" class="hint"></span>
+      </div>
+      <div id="site-list" class="site-list"></div>
+      <div id="site-more" class="hint center"></div>
+      <div class="actions wrap">
+        <button id="site-import" class="ghost">Импорт…</button>
+        <button id="site-export" class="ghost">Экспорт</button>
+        <button id="site-clear" class="ghost danger">Очистить</button>
+      </div>
+      <div id="import-choice" class="group choice" hidden>
+        <p class="hint">Файл списка сайтов Amnezia (.json) или текст — по сайту/IP на строку.</p>
+        <div class="actions">
+          <button id="import-add" class="ghost">Добавить к списку</button>
+          <button id="import-replace" class="primary">Заменить список</button>
+        </div>
+      </div>
+      <div id="sites-status" class="hint"></div>
+    </section>
+
+    <nav class="tabs">
+      <button data-view="home" class="active">Главная</button>
+      <button data-view="servers">Серверы</button>
+      <button data-view="add">Добавить</button>
+      <button data-view="settings">Настройки</button>
+    </nav>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
