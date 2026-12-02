@@ -19,8 +19,8 @@ type Settings struct {
 	SiteMode     sites.Mode `json:"siteMode"`
 	AutoConnect  bool       `json:"autoConnect"`
 	// AutoStart launches RedShift (minimized to the tray) at Windows logon.
-	AutoStart bool `json:"autoStart"`
-	VerboseLog   bool       `json:"verboseLog"`
+	AutoStart  bool `json:"autoStart"`
+	VerboseLog bool `json:"verboseLog"`
 	// DisableFailover turns off automatic switching to another server when
 	// the active one stops answering (on by default).
 	DisableFailover bool `json:"disableFailover"`
@@ -42,15 +42,15 @@ type Source struct {
 }
 
 type Data struct {
-	Sources     []Source      `json:"sources"`
-	SelectedID  string        `json:"selectedId"`
+	Sources    []Source `json:"sources"`
+	SelectedID string   `json:"selectedId"`
 	// SelectionChecked is false while SelectedID is only a default (the first
 	// server of a fresh subscription); the next connect then probes servers
 	// and settles on one that works on this network.
-	SelectionChecked bool `json:"selectionChecked,omitempty"`
-	Settings    Settings      `json:"settings"`
-	SitesOnly   []sites.Entry `json:"sitesOnly"`
-	SitesExcept []sites.Entry `json:"sitesExcept"`
+	SelectionChecked bool          `json:"selectionChecked,omitempty"`
+	Settings         Settings      `json:"settings"`
+	SitesOnly        []sites.Entry `json:"sitesOnly"`
+	SitesExcept      []sites.Entry `json:"sitesExcept"`
 
 	ResumeAfterUpdate bool   `json:"resumeAfterUpdate,omitempty"`
 	PendingUpdate     string `json:"pendingUpdate,omitempty"`

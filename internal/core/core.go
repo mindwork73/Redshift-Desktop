@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	box "github.com/sagernet/sing-box"
@@ -22,6 +23,7 @@ type Core struct {
 	mu       sync.Mutex
 	instance *box.Box
 	cancel   context.CancelFunc
+	running  atomic.Bool // readable while Start holds mu
 }
 
 func baseContext() context.Context {
@@ -73,6 +75,7 @@ func (c *Core) Start(config []byte) error {
 		return err
 	}
 	c.instance, c.cancel = instance, cancel
+	c.running.Store(true)
 	return nil
 }
 
@@ -82,14 +85,11 @@ func (c *Core) Stop() error {
 	if c.instance == nil {
 		return nil
 	}
+	c.running.Store(false)
 	err := c.instance.Close()
 	c.cancel()
 	c.instance, c.cancel = nil, nil
 	return err
 }
 
-func (c *Core) Running() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.instance != nil
-}
+func (c *Core) Running() bool { return c.running.Load() }

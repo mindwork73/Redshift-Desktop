@@ -39,6 +39,32 @@ InstallDirRegKey HKLM "Software\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}" "Instal
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 
+; Stop the RedShift service (it runs RedShift.exe as SYSTEM and would be
+; restarted by its recovery settings if it were simply killed).
+!macro stopService
+    nsExec::Exec 'sc stop RedShift'
+    StrCpy $R2 0
+    ${Do}
+        ; 0 = service is stopped; 1 = still running; anything else (1060:
+        ; not installed) means there is nothing to wait for
+        nsExec::Exec 'cmd /c sc query RedShift | find "STOPPED" >nul'
+        Pop $R3
+        ${If} $R3 == 0
+            ${Break}
+        ${EndIf}
+        nsExec::Exec 'sc query RedShift'
+        Pop $R4
+        ${If} $R4 != 0
+            ${Break}
+        ${EndIf}
+        IntOp $R2 $R2 + 1
+        ${If} $R2 >= 40
+            ${Break}
+        ${EndIf}
+        Sleep 500
+    ${Loop}
+!macroend
+
 !macro closeRunningApp
     nsExec::Exec 'taskkill /IM "${PRODUCT_EXECUTABLE}"'
     Sleep 1500
@@ -64,6 +90,9 @@ ShowUninstDetails nevershow
             ${If} $R1 >= 30
                 ${Break}
             ${EndIf}
+            ${If} $SvcUpdate == "1"
+                ${Break} ; the window keeps running; rename below
+            ${EndIf}
             nsExec::Exec 'taskkill /F /IM "${PRODUCT_EXECUTABLE}"'
             Sleep 500
         ${Loop}
@@ -78,6 +107,10 @@ ShowUninstDetails nevershow
     ${EndIf}
 !macroend
 
+Var SvcUpdate
+
+
+
 Function .onInit
     !insertmacro wails.checkArchitecture
     SetRegView 64
@@ -89,7 +122,19 @@ FunctionEnd
 
 Section
     !insertmacro wails.setShellContext
-    !insertmacro closeRunningApp
+    ${GetParameters} $0
+    StrCpy $SvcUpdate "0"
+    ClearErrors
+    ${GetOptions} $0 "/svcupdate" $1
+    ${IfNot} ${Errors}
+        StrCpy $SvcUpdate "1"
+    ${EndIf}
+    !insertmacro stopService
+    ; An update started by the service leaves the window running: it
+    ; restarts itself into the new version once the service is back.
+    ${If} $SvcUpdate != "1"
+        !insertmacro closeRunningApp
+    ${EndIf}
     !insertmacro wails.webview2runtime
 
     SetOutPath $INSTDIR
@@ -105,6 +150,11 @@ Section
         RMDir /r "$INSTDIR\runtime"
     ${EndIf}
 
+    ; 0.1.14 started RedShift at logon with a scheduled task; the window no
+    ; longer needs elevation, so autostart is a Run entry now.
+    nsExec::Exec 'schtasks /Delete /TN "RedShift" /F'
+    nsExec::Exec '"$INSTDIR\${PRODUCT_EXECUTABLE}" --install-service'
+
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     ${IfNot} ${Silent}
         CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
@@ -115,6 +165,7 @@ Section
     !insertmacro wails.writeUninstaller
 
     ${If} ${Silent}
+    ${AndIf} $SvcUpdate != "1"
         ${GetParameters} $0
         ClearErrors
         ${GetOptions} $0 "/norun" $1
@@ -126,8 +177,10 @@ SectionEnd
 
 Section "uninstall"
     !insertmacro wails.setShellContext
+    !insertmacro stopService
     !insertmacro closeRunningApp
 
+    nsExec::Exec '"$INSTDIR\${PRODUCT_EXECUTABLE}" --uninstall-service'
     nsExec::Exec 'schtasks /Delete /TN "RedShift" /F'
     RMDir /r $INSTDIR
 

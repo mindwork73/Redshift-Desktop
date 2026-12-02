@@ -30,6 +30,9 @@ const (
 	maxInstallerSize = 200 << 20
 )
 
+// updateURL is a variable so tests can point it at a local server.
+var updateURL = updateURLDefault
+
 type UpdateInfo struct {
 	Available bool   `json:"available"`
 	Version   string `json:"version"`
@@ -56,10 +59,22 @@ func (a *App) updateLoop() {
 }
 
 func (a *App) CheckUpdate() (UpdateInfo, error) {
+	info, err := fetchManifest(func() *http.Client { return a.tunnelClient(20 * time.Second) })
+	if err != nil {
+		return info, err
+	}
+	a.upd.mu.Lock()
+	a.upd.latest = info
+	a.upd.mu.Unlock()
+	return info, nil
+}
+
+// fetchManifest reads the Windows entry of latest.json, directly first and
+// then through the tunnel (via may return nil when disconnected).
+func fetchManifest(via func() *http.Client) (UpdateInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	direct := &http.Client{Timeout: 15 * time.Second}
-	via := func() *http.Client { return a.tunnelClient(20 * time.Second) }
 	body, _, status, err := sub.GetDirectThenVia(ctx, direct, via, updateURL, "RedShift-Desktop/"+Version)
 	if err != nil {
 		return UpdateInfo{}, fmt.Errorf("сервер обновлений недоступен: %w", err)
@@ -78,9 +93,6 @@ func (a *App) CheckUpdate() (UpdateInfo, error) {
 	}
 	info := *manifest.Windows
 	info.Available = newer(info.Version, Version)
-	a.upd.mu.Lock()
-	a.upd.latest = info
-	a.upd.mu.Unlock()
 	return info, nil
 }
 
@@ -142,7 +154,12 @@ func (a *App) InstallUpdate() error {
 		return err
 	}
 
-	resume := a.core.Running()
+	if se, ok := a.eng.(interface {
+		Update(UpdateInfo, string) error
+	}); ok {
+		return a.installViaService(se, info, path)
+	}
+	resume := a.eng.Running()
 	if a.store != nil {
 		_ = a.store.Update(func(d *store.Data) {
 			d.ResumeAfterUpdate = resume
@@ -150,7 +167,7 @@ func (a *App) InstallUpdate() error {
 		})
 	}
 	a.progress("install", 100)
-	_ = a.core.Stop()
+	_ = a.eng.Stop()
 	if err := exec.Command(path, "/S").Start(); err != nil {
 		if a.store != nil {
 			_ = a.store.Update(func(d *store.Data) {
@@ -320,4 +337,46 @@ func removeOldExecutable() {
 	if p := selfPath(); p != "" {
 		_ = os.Remove(p + ".old")
 	}
+}
+
+// installViaService hands the verified installer to the RedShift service,
+// which runs it as SYSTEM (no UAC prompt) and restores the tunnel itself.
+// The window waits for the new service to answer, then restarts into the
+// new version.
+func (a *App) installViaService(se interface {
+	Update(UpdateInfo, string) error
+}, info UpdateInfo, path string) error {
+	_ = a.store.Update(func(d *store.Data) {
+		d.ResumeAfterUpdate = false
+		d.PendingUpdate = info.Version
+	})
+	a.progress("install", 100)
+	a.stopHealth()
+	if err := se.Update(info, path); err != nil {
+		_ = a.store.Update(func(d *store.Data) { d.PendingUpdate = "" })
+		if a.eng.Running() {
+			a.mu.Lock()
+			id := a.activeID
+			a.mu.Unlock()
+			a.startHealth(id)
+		}
+		return err
+	}
+	log.Printf("update: service is installing %s", info.Version)
+	a.mu.Lock()
+	a.updating = true
+	a.mu.Unlock()
+	go func() {
+		deadline := time.Now().Add(3 * time.Minute)
+		for time.Now().Before(deadline) {
+			time.Sleep(2 * time.Second)
+			if st := a.eng.Status(); st.Version == info.Version {
+				log.Printf("update: service %s is up, restarting the window", st.Version)
+				break
+			}
+		}
+		relaunchAfterExit(filepath.Join(filepath.Dir(a.exePath), "RedShift.exe"))
+		a.quit()
+	}()
+	return nil
 }

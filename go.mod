@@ -5,6 +5,7 @@ go 1.26.0
 toolchain go1.26.11
 
 require (
+	github.com/Microsoft/go-winio v0.6.2
 	github.com/energye/systray v1.0.3
 	github.com/sagernet/sing v0.9.7-0.20261125120655-610c8699131b
 	github.com/sagernet/sing-box v1.14.4

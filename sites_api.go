@@ -160,7 +160,7 @@ func (a *App) ExportSites(mode string) (string, error) {
 }
 
 func (a *App) reapply() (State, error) {
-	if a.core.Running() {
+	if a.eng.Running() {
 		return a.Connect()
 	}
 	a.emit()

@@ -52,7 +52,7 @@ func (a *App) healthLoop(ctx context.Context, serverID string) {
 			return
 		case <-ticker.C:
 		}
-		if !a.core.Running() {
+		if !a.eng.Running() {
 			return
 		}
 		start := time.Now()

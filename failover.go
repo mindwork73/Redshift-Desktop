@@ -138,7 +138,7 @@ func (a *App) failover(currentID string) {
 	a.mu.Lock()
 	stillActive := a.activeID == currentID
 	a.mu.Unlock()
-	if !stillActive || !a.core.Running() {
+	if !stillActive || !a.eng.Running() {
 		log.Printf("failover: connection changed while probing, not switching")
 		return
 	}
@@ -225,7 +225,7 @@ func (a *App) enterDNSDirect(serverID string) {
 		a.dnsDirect = true
 	}
 	a.mu.Unlock()
-	if !ok || !a.core.Running() {
+	if !ok || !a.eng.Running() {
 		return
 	}
 	log.Printf("dns: server down, resolving directly until it answers")
@@ -242,7 +242,7 @@ func (a *App) leaveDNSDirect(serverID string) {
 		a.dnsDirect = false
 	}
 	a.mu.Unlock()
-	if !ok || !a.core.Running() {
+	if !ok || !a.eng.Running() {
 		return
 	}
 	log.Printf("dns: server answers again, DNS back through the tunnel")

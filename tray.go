@@ -112,7 +112,7 @@ func (a *App) showWindow() {
 }
 
 func (a *App) toggleFromTray() {
-	if a.core.Running() {
+	if a.eng.Running() {
 		_, _ = a.Disconnect()
 		return
 	}
@@ -120,7 +120,9 @@ func (a *App) toggleFromTray() {
 }
 
 func (a *App) quit() {
-	_ = a.core.Stop()
+	if !a.isUpdating() {
+		_ = a.eng.Stop()
+	}
 	systray.Quit()
 	if a.ctx != nil {
 		runtime.Quit(a.ctx)

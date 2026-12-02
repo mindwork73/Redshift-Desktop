@@ -57,7 +57,7 @@ type Options struct {
 	// the server is down, so services hosted in Russia under foreign domains
 	// (vk.com, yandex.com, …) still resolve and go direct via geoip-ru.
 	DNSDirect bool
-	Resolver     func(ctx context.Context, host string) (string, error)
+	Resolver  func(ctx context.Context, host string) (string, error) `json:"-"`
 }
 
 type obj = map[string]any

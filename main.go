@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"log"
 	"os"
+	"time"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -12,7 +13,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
-var Version = "0.1.14"
+var Version = "0.1.15"
 
 //go:embed all:frontend/dist
 var frontend embed.FS
@@ -21,6 +22,28 @@ var frontend embed.FS
 var geoipRu []byte
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--service":
+			runService()
+			return
+		case "--install-service":
+			if err := installService(); err != nil {
+				log.Fatal(err)
+			}
+			return
+		case "--uninstall-service":
+			if err := uninstallService(); err != nil {
+				log.Fatal(err)
+			}
+			return
+		}
+	}
+	if hasArg("--connect") {
+		// started by the previous window right before it exits: let it
+		// release the single-instance lock first
+		time.Sleep(1500 * time.Millisecond)
+	}
 	app := NewApp()
 	startHidden := false
 	for _, arg := range os.Args[1:] {

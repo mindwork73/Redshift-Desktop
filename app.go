@@ -18,7 +18,6 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"redshift/internal/core"
 	"redshift/internal/singbox"
 	"redshift/internal/sites"
 	"redshift/internal/store"
@@ -26,17 +25,19 @@ import (
 )
 
 const (
-	updateURL  = "https://www.redpillcloud.ru/app/latest.json"
-	probeURL   = "https://www.gstatic.com/generate_204"
-	botURL     = "https://t.me/redpillcloudbot"
-	refreshAge = 6 * time.Hour
+	updateURLDefault = "https://www.redpillcloud.ru/app/latest.json"
+	probeURL         = "https://www.gstatic.com/generate_204"
+	botURL           = "https://t.me/redpillcloudbot"
+	refreshAge       = 6 * time.Hour
 )
 
 type App struct {
 	ctx        context.Context
 	dir        string
 	store      *store.Store
-	core       core.Core
+	eng        engine
+	exePath    string // RedShift.exe at start (an update may rename the running file)
+	updating   bool   // window is closing for an update: keep the tunnel up
 	subs       *sub.Client
 	mu         sync.Mutex
 	activeID   string
@@ -61,7 +62,7 @@ type State struct {
 }
 
 func NewApp() *App {
-	a := &App{subs: sub.NewClient("RedShift-Desktop/" + Version)}
+	a := &App{subs: sub.NewClient("RedShift-Desktop/" + Version), eng: newLocalEngine("", "")}
 	a.subs.Via = func() *http.Client { return a.tunnelClient(30 * time.Second) }
 	return a
 }
@@ -69,7 +70,7 @@ func NewApp() *App {
 // tunnelClient returns an HTTP client that goes through the active tunnel,
 // or nil when disconnected. The app's own requests normally bypass the VPN.
 func (a *App) tunnelClient(timeout time.Duration) *http.Client {
-	if !a.core.Running() {
+	if !a.eng.Running() {
 		return nil
 	}
 	proxy, _ := url.Parse("http://127.0.0.1:" + strconv.Itoa(singbox.MixedPort))
@@ -85,7 +86,9 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.dir = dir
 	a.openAppLog()
-	log.Printf("start: RedShift %s admin=%v", Version, isAdmin())
+	a.exePath = selfPath()
+	a.eng = a.pickEngine()
+	log.Printf("start: RedShift %s admin=%v engine=%T", Version, isAdmin(), a.eng)
 	st, err := store.Open(dir)
 	if err != nil {
 		a.lastErr = err.Error()
@@ -100,7 +103,19 @@ func (a *App) startup(ctx context.Context) {
 	_ = os.WriteFile(a.geoipPath(), geoipRu, 0o600)
 	go a.refreshStale()
 	go a.updateLoop()
-	if st.Snapshot().ResumeAfterUpdate {
+	if es := a.eng.Status(); es.Running {
+		// The service kept (or restored) the tunnel while the window was
+		// closed: show it as connected instead of reconnecting.
+		log.Printf("start: service already connected to %s", es.ServerID)
+		_ = st.Update(func(d *store.Data) { d.ResumeAfterUpdate = false })
+		a.mu.Lock()
+		a.activeID = es.ServerID
+		a.mu.Unlock()
+		a.startHealth(es.ServerID)
+		a.emit()
+	} else if hasArg("--connect") {
+		go func() { _, _ = a.Connect() }()
+	} else if st.Snapshot().ResumeAfterUpdate {
 		go a.resumeAfterUpdate()
 	} else if st.Snapshot().Settings.AutoConnect {
 		go func() {
@@ -111,9 +126,46 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 
-func (a *App) shutdown(context.Context) { _ = a.core.Stop() }
+func (a *App) shutdown(context.Context) {
+	if !a.isUpdating() {
+		_ = a.eng.Stop()
+	}
+}
 
 func (a *App) geoipPath() string { return filepath.Join(a.dir, "geoip-ru.srs") }
+
+// pickEngine prefers the RedShift service; an elevated window without the
+// service (portable run, old install) runs the core itself.
+func (a *App) pickEngine() engine {
+	e, ok := serviceAvailable()
+	for i := 0; !ok && e != nil && i < 2; i++ {
+		time.Sleep(time.Second) // just installed: the service may still be starting
+		e, ok = serviceAvailable()
+	}
+	if ok {
+		return e
+	}
+	if isAdmin() {
+		return newLocalEngine(a.dir, a.geoipPath())
+	}
+	if e != nil {
+		return e // errors will say the service is missing
+	}
+	return newLocalEngine(a.dir, a.geoipPath())
+}
+
+func (a *App) canConnect() bool {
+	if _, local := a.eng.(*localEngine); local {
+		return isAdmin()
+	}
+	return true
+}
+
+func (a *App) isUpdating() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.updating
+}
 
 func (a *App) emit() {
 	state := a.GetState()
@@ -126,13 +178,13 @@ func (a *App) emit() {
 }
 
 func (a *App) GetState() State {
-	s := State{Version: Version, IsAdmin: isAdmin()}
+	s := State{Version: Version, IsAdmin: a.canConnect()}
 	if a.store != nil {
 		d := a.store.Snapshot()
 		s.Sources, s.Selected, s.Settings = d.Sources, d.SelectedID, d.Settings
 	}
 	a.mu.Lock()
-	s.Connected, s.ActiveID, s.Error = a.core.Running(), a.activeID, a.lastErr
+	s.Connected, s.ActiveID, s.Error = a.eng.Running(), a.activeID, a.lastErr
 	a.mu.Unlock()
 	s.Notice = a.notice()
 	return s
@@ -235,7 +287,7 @@ func (a *App) Select(id string) (State, error) {
 	if err := a.store.Update(func(d *store.Data) { d.SelectedID, d.SelectionChecked = id, true }); err != nil {
 		return a.fail(err)
 	}
-	if a.core.Running() {
+	if a.eng.Running() {
 		return a.Connect()
 	}
 	a.emit()
@@ -243,6 +295,11 @@ func (a *App) Select(id string) (State, error) {
 }
 
 func (a *App) SaveSettings(s store.Settings) (State, error) {
+	if !s.AutoConnect && a.store.Snapshot().Settings.AutoConnect {
+		if f, ok := a.eng.(interface{ Forget() error }); ok {
+			_ = f.Forget()
+		}
+	}
 	if s.AutoStart != a.store.Snapshot().Settings.AutoStart {
 		if err := setAutoStart(s.AutoStart); err != nil {
 			log.Printf("autostart: %v", err)
@@ -256,7 +313,7 @@ func (a *App) SaveSettings(s store.Settings) (State, error) {
 	}); err != nil {
 		return a.fail(err)
 	}
-	if a.core.Running() {
+	if a.eng.Running() {
 		return a.Connect()
 	}
 	a.emit()
@@ -267,8 +324,15 @@ func (a *App) Connect() (State, error) {
 	if a.store == nil {
 		return a.fail(errors.New("хранилище не открыто"))
 	}
-	if !isAdmin() {
-		return a.fail(errors.New("нужны права администратора: перезапустите RedShift от имени администратора"))
+	if !a.canConnect() {
+		// No service and no rights: restart elevated (one UAC prompt) and
+		// connect there, as versions before the service did.
+		log.Printf("connect: service unavailable, restarting elevated")
+		if err := relaunchElevated("--connect"); err == nil {
+			go func() { time.Sleep(300 * time.Millisecond); a.quit() }()
+			return a.GetState(), nil
+		}
+		return a.fail(errors.New("служба RedShift не запущена: переустановите RedShift или запустите его от имени администратора"))
 	}
 	d := a.store.Snapshot()
 	server, ok := d.Find(d.SelectedID)
@@ -281,7 +345,7 @@ func (a *App) Connect() (State, error) {
 	if a.ctx != nil {
 		runtime.EventsEmit(a.ctx, "connecting")
 	}
-	if !d.SelectionChecked && !a.core.Running() {
+	if !d.SelectionChecked && !a.eng.Running() {
 		server = a.pickFirstServer(server)
 		d = a.store.Snapshot()
 	}
@@ -290,10 +354,7 @@ func (a *App) Connect() (State, error) {
 		BypassRussia: d.Settings.BypassRussia,
 		BlockAds:     d.Settings.BlockAds,
 		SiteMode:     d.Settings.SiteMode,
-		GeoIPRuPath:  a.geoipPath(),
 		LogLevel:     "info",
-		LogPath:      a.coreLogPath(),
-		SelfPath:     selfPath(),
 	}
 	a.mu.Lock()
 	opts.DNSDirect = a.dnsDirect
@@ -302,16 +363,9 @@ func (a *App) Connect() (State, error) {
 		opts.LogLevel = "debug"
 	}
 	opts.SiteDomains, opts.SiteCIDRs = sites.Split(d.ActiveSites())
-	cfg, err := singbox.Build(server, opts)
-	if err != nil {
-		return a.fail(err)
-	}
-	_ = os.WriteFile(filepath.Join(a.dir, "last-config.json"), redact(cfg), 0o600)
-	_ = a.core.Stop()
-	_ = os.Rename(a.coreLogPath(), filepath.Join(a.dir, "core.prev.log"))
-	log.Printf("connect: server=%q proto=%s endpoint=%s:%d mode=%s sites=%s(%d)",
-		server.Name, server.Protocol, server.Address, server.Port, d.Settings.Mode, d.Settings.SiteMode, len(d.ActiveSites()))
-	if err := a.core.Start(cfg); err != nil {
+	log.Printf("connect: server=%q proto=%s endpoint=%s:%d mode=%s sites=%s(%d) dnsDirect=%v",
+		server.Name, server.Protocol, server.Address, server.Port, d.Settings.Mode, d.Settings.SiteMode, len(d.ActiveSites()), opts.DNSDirect)
+	if err := a.eng.Connect(server, opts, d.Settings.AutoConnect); err != nil {
 		return a.fail(fmt.Errorf("не удалось подключиться: %w", err))
 	}
 	log.Printf("connect: core started")
@@ -319,7 +373,6 @@ func (a *App) Connect() (State, error) {
 	a.activeID, a.lastErr = server.ID, ""
 	a.mu.Unlock()
 	a.startHealth(server.ID)
-	a.startLogWatch()
 	a.emit()
 	return a.GetState(), nil
 }
@@ -328,7 +381,7 @@ func (a *App) Disconnect() (State, error) {
 	a.stopHealth()
 	a.setDNSDirect(false)
 	a.clearNotice()
-	err := a.core.Stop()
+	err := a.eng.Stop()
 	a.mu.Lock()
 	a.activeID = ""
 	a.mu.Unlock()
@@ -341,7 +394,7 @@ func (a *App) Disconnect() (State, error) {
 }
 
 func (a *App) TestConnection() (int, error) {
-	if !a.core.Running() {
+	if !a.eng.Running() {
 		return 0, errors.New("не подключено")
 	}
 	proxy, _ := url.Parse("http://127.0.0.1:" + strconv.Itoa(singbox.MixedPort))
@@ -471,4 +524,13 @@ func removePrototypeLeftovers(dir string) {
 		}
 		log.Printf("cleanup: removed prototype settings and logs")
 	}
+}
+
+func hasArg(name string) bool {
+	for _, a := range os.Args[1:] {
+		if a == name {
+			return true
+		}
+	}
+	return false
 }
