@@ -106,17 +106,7 @@
         </label>
       </div>
       <p id="sites-mode-hint" class="hint"></p>
-      <div class="add-row">
-        <input id="site-input" type="text" placeholder="Сайт или IP: youtube.com, 1.2.3.4, 10.0.0.0/8">
-        <button id="site-add" class="primary">Добавить</button>
-      </div>
-      <div class="list-toolbar">
-        <input id="site-search" type="search" placeholder="Поиск">
-        <span id="site-count" class="hint"></span>
-      </div>
-      <div id="site-list" class="site-list"></div>
-      <div id="site-more" class="hint center"></div>
-      <div class="actions wrap">
+      <div class="actions wrap list-actions">
         <button id="site-import" class="ghost">Импорт…</button>
         <button id="site-export" class="ghost">Экспорт</button>
         <button id="site-clear" class="ghost danger">Очистить</button>
@@ -129,6 +119,18 @@
         </div>
       </div>
       <div id="sites-status" class="hint"></div>
+      <div class="add-row">
+        <input id="site-input" type="text" placeholder="Сайт или IP: youtube.com, 1.2.3.4, 10.0.0.0/8">
+        <button id="site-add" class="primary">Добавить</button>
+      </div>
+      <div class="list-toolbar">
+        <input id="site-search" type="search" placeholder="Поиск">
+        <span id="site-count" class="hint"></span>
+      </div>
+      <div class="site-scroll">
+        <div id="site-list" class="site-list"></div>
+        <div id="site-more" class="hint center"></div>
+      </div>
     </section>
 
     <nav class="tabs">

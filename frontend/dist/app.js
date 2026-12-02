@@ -302,6 +302,7 @@ async function loadSites() {
   sitesShown = SITES_PAGE;
   renderSitesHint();
   renderSiteList();
+  document.querySelector("#view-sites .site-scroll").scrollTop = 0;
 }
 
 function renderSitesHint() {
@@ -379,7 +380,11 @@ function wireSites() {
     if ($("sites-enabled").checked) await applySiteMode();
     else try { localStorage.setItem("sitesMode", editingMode()); } catch {}
   };
-  $("site-search").oninput = () => { sitesShown = SITES_PAGE; renderSiteList(); };
+  $("site-search").oninput = () => {
+    sitesShown = SITES_PAGE;
+    renderSiteList();
+    document.querySelector("#view-sites .site-scroll").scrollTop = 0;
+  };
   const add = () => {
     const text = $("site-input").value.trim();
     if (!text) return;

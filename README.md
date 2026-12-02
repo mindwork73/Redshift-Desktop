@@ -2,7 +2,7 @@
 
 Десктопный клиент RedPill Cloud для Windows (macOS — следующий этап). Тот же стек, что у Android RedShift: ядро **sing-box-lx** (AmneziaWG 2.0, XHTTP, REALITY, Trojan, Hysteria2), встроенное в приложение как Go-библиотека. Интерфейс — Wails v2 (WebView2) + HTML/CSS/JS без фреймворков.
 
-## Что умеет 0.1.9
+## Что умеет 0.1.10
 
 - Импорт подписки RedPill (`https://www.redpillcloud.ru/sub/…`, в т.ч. base64) и одиночных ссылок: `vpn://` (AmneziaWG из бота), `vless://` (REALITY / XHTTP), `trojan://`, `hy2://` / `hysteria2://`, `ss://`, `vmess://`.
 - Срок и тариф подписки из заголовков `profile-info` / `subscription-userinfo`.

@@ -191,3 +191,14 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 }
 .update-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .update-banner .server-proto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+#view-sites:not([hidden]) { display: flex; flex-direction: column; overflow-y: auto; }
+#view-sites > * { flex-shrink: 0; }
+#view-sites .site-scroll {
+  flex: 1 1 auto; min-height: 160px; overflow-y: auto; border-radius: 14px; background: var(--glass);
+}
+#view-sites .site-list { background: none; border-radius: 0; }
+#view-sites .list-actions { margin-top: 4px; margin-bottom: 4px; }
+#view-sites .add-row, #view-sites .list-toolbar { margin: 6px 0; }
+#sites-status:empty { display: none; }
+#view-sites h2 { margin-top: 2px; }
