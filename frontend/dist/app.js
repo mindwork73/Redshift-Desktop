@@ -139,6 +139,9 @@ function renderSettings() {
   const mode = s.siteMode || "off";
   $("sites-summary").textContent = mode === "only" ? "Только сайты из списка через VPN"
     : mode === "except" ? "Все сайты, кроме списка, через VPN" : "Выключено";
+  const am = s.appMode || "off";
+  $("apps-summary").textContent = am === "only" ? "Только приложения из списка через VPN"
+    : am === "except" ? "Приложения из списка — мимо VPN" : "Выключено";
 }
 
 async function act(fn, connecting = false) {
@@ -187,11 +190,12 @@ async function pingAll() {
 }
 
 function show(view) {
-  for (const v of ["home", "servers", "add", "settings", "sites"]) $("view-" + v).hidden = v !== view;
-  const tab = view === "sites" ? "settings" : view;
+  for (const v of ["home", "servers", "add", "settings", "sites", "apps"]) $("view-" + v).hidden = v !== view;
+  const tab = view === "sites" || view === "apps" ? "settings" : view;
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === tab));
   if (view === "servers") pingAll();
   if (view === "sites") openSites();
+  if (view === "apps") openApps();
 }
 
 function wire() {
@@ -278,6 +282,7 @@ function wire() {
 
 window.addEventListener("DOMContentLoaded", async () => {
   wire();
+  wireApps();
   state = await api().GetState();
   render();
 });
@@ -471,4 +476,136 @@ async function installUpdate() {
     $("update-sub").textContent = "Ошибка: " + e;
     $("update-status").textContent = "Ошибка: " + e;
   }
+}
+
+// --- per-application split tunneling ---------------------------------------
+
+let appsList = [];
+let appsClearArmed = false;
+
+function appsStatus(text) { $("apps-status").textContent = text || ""; }
+
+function appsHint() {
+  const on = $("apps-enabled").checked;
+  $("apps-mode-hint").textContent = !on
+    ? "Выключено: все программы работают по общим правилам."
+    : $("apps-mode").value === "except"
+      ? "Программы из списка ходят в интернет напрямую, остальные — через VPN. Например: игры, торренты, банковские клиенты."
+      : "Через VPN идут только программы из списка, всё остальное — напрямую.";
+}
+
+async function openApps() {
+  appsStatus("");
+  $("running-box").hidden = true;
+  appsClearArmed = false;
+  $("app-clear").textContent = "Очистить";
+  const v = await api().GetApps();
+  $("apps-enabled").checked = v.mode !== "off";
+  if (v.mode !== "off") $("apps-mode").value = v.mode;
+  appsList = v.apps || [];
+  appsHint();
+  renderApps();
+}
+
+function appName(entry) { const i = entry.lastIndexOf("\\"); return i >= 0 ? entry.slice(i + 1) : entry; }
+
+function renderApps() {
+  const box = $("app-list");
+  box.replaceChildren();
+  if (!appsList.length) {
+    box.append(el("div", "site-row hint", "Список пуст. Добавьте программу из запущенных, через «Обзор…» или по имени."));
+  }
+  for (const e of appsList) {
+    const row = el("div", "site-row app-row");
+    const text = el("span", "host");
+    text.append(el("span", "", appName(e)));
+    if (e.includes("\\")) text.append(el("span", "ip", e));
+    else text.append(el("span", "ip", "любая папка"));
+    row.append(text);
+    const del = el("button", "", "×");
+    del.title = "Удалить";
+    del.onclick = () => appsChange(() => api().RemoveApp(e), `Удалено: ${appName(e)}`);
+    row.append(del);
+    box.append(row);
+  }
+  $("app-clear").disabled = !appsList.length;
+}
+
+async function appsChange(fn, okText) {
+  try {
+    const v = await fn();
+    appsList = v.apps || [];
+    renderApps();
+    appsStatus(typeof okText === "function" ? okText(v) : okText);
+    state = await api().GetState();
+  } catch (e) {
+    appsStatus(String(e).replace(/^Error:\s*/, ""));
+  }
+}
+
+async function applyAppMode() {
+  const mode = $("apps-enabled").checked ? $("apps-mode").value : "off";
+  appsHint();
+  try {
+    state = await api().SetAppMode(mode);
+    appsStatus(state.connected ? "Применено, VPN переподключён." : "");
+    renderSettings();
+  } catch (e) {
+    appsStatus("Ошибка: " + e);
+  }
+}
+
+async function showRunning() {
+  const box = $("running-list");
+  box.replaceChildren(el("div", "site-row hint", "Ищем запущенные программы…"));
+  $("running-box").hidden = false;
+  const list = await api().RunningApps();
+  box.replaceChildren();
+  const have = new Set(appsList.map((e) => appName(e).toLowerCase()));
+  const items = (list || []).filter((r) => !have.has(r.name.toLowerCase()));
+  if (!items.length) box.append(el("div", "site-row hint", "Новых программ не найдено."));
+  for (const r of items) {
+    const row = el("div", "site-row running-row");
+    const text = el("span", "host");
+    text.append(el("span", "", r.name), el("span", "ip", r.path));
+    row.append(text, el("span", "ip", "＋"));
+    row.onclick = async () => {
+      row.remove();
+      await appsChange(() => api().AddApps([r.name]), `Добавлено: ${r.name}`);
+    };
+    box.append(row);
+  }
+}
+
+function wireApps() {
+  $("open-apps").onclick = () => show("apps");
+  $("apps-back").onclick = () => show("settings");
+  $("apps-enabled").onchange = applyAppMode;
+  $("apps-mode").onchange = () => { if ($("apps-enabled").checked) applyAppMode(); else appsHint(); };
+  $("app-running").onclick = showRunning;
+  $("running-close").onclick = () => { $("running-box").hidden = true; };
+  $("app-browse").onclick = async () => {
+    try {
+      const paths = await api().BrowseApps();
+      if (paths && paths.length) await appsChange(() => api().AddApps(paths), (v) => `В списке ${v.apps.length}`);
+    } catch (e) { appsStatus("Ошибка: " + e); }
+  };
+  const add = () => {
+    const text = $("app-input").value.trim();
+    if (!text) return;
+    appsChange(() => api().AddApps([text]), () => { $("app-input").value = ""; return "Добавлено"; });
+  };
+  $("app-add").onclick = add;
+  $("app-input").addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+  $("app-clear").onclick = () => {
+    if (!appsClearArmed) {
+      appsClearArmed = true;
+      $("app-clear").textContent = "Точно очистить?";
+      setTimeout(() => { appsClearArmed = false; $("app-clear").textContent = "Очистить"; }, 4000);
+      return;
+    }
+    appsClearArmed = false;
+    $("app-clear").textContent = "Очистить";
+    appsChange(() => api().ClearApps(), "Список очищен");
+  };
 }

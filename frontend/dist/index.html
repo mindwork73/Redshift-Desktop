@@ -86,6 +86,13 @@
         </span>
         <span class="chev">›</span>
       </button>
+      <button id="open-apps" class="server-card nav-row">
+        <span class="server-text">
+          <span class="server-name">Раздельное туннелирование по приложениям</span>
+          <span id="apps-summary" class="server-proto">Выключено</span>
+        </span>
+        <span class="chev">›</span>
+      </button>
       <button id="save-settings" class="primary wide">Сохранить</button>
       <div class="group about">
         <div>Версия <span id="version"></span></div>
@@ -133,6 +140,41 @@
       <div class="site-scroll">
         <div id="site-list" class="site-list"></div>
         <div id="site-more" class="hint center"></div>
+      </div>
+    </section>
+
+    <section id="view-apps" class="view" hidden>
+      <button id="apps-back" class="link back">‹ Настройки</button>
+      <h2>Приложения</h2>
+      <div class="group">
+        <label class="opt"><span>Включено</span><input type="checkbox" id="apps-enabled"></label>
+        <label class="opt"><span>Режим</span>
+          <select id="apps-mode">
+            <option value="except">Эти приложения — мимо VPN</option>
+            <option value="only">Только эти приложения — через VPN</option>
+          </select>
+        </label>
+      </div>
+      <p id="apps-mode-hint" class="hint"></p>
+      <div class="actions wrap list-actions">
+        <button id="app-running" class="ghost">Из запущенных…</button>
+        <button id="app-browse" class="ghost">Обзор…</button>
+        <button id="app-clear" class="ghost danger">Очистить</button>
+      </div>
+      <div id="apps-status" class="hint"></div>
+      <div class="add-row">
+        <input id="app-input" type="text" placeholder="Имя программы: Telegram.exe, steam">
+        <button id="app-add" class="primary">Добавить</button>
+      </div>
+      <div id="running-box" class="site-scroll running" hidden>
+        <div class="list-toolbar running-head">
+          <span class="hint">Нажмите на программу, чтобы добавить</span>
+          <button id="running-close" class="link">Скрыть</button>
+        </div>
+        <div id="running-list" class="site-list"></div>
+      </div>
+      <div class="site-scroll">
+        <div id="app-list" class="site-list"></div>
       </div>
     </section>
 

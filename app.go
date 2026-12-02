@@ -18,6 +18,7 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"redshift/internal/apps"
 	"redshift/internal/singbox"
 	"redshift/internal/sites"
 	"redshift/internal/store"
@@ -309,6 +310,7 @@ func (a *App) SaveSettings(s store.Settings) (State, error) {
 	}
 	if err := a.store.Update(func(d *store.Data) {
 		s.SiteMode = d.Settings.SiteMode
+		s.AppMode = d.Settings.AppMode
 		d.Settings = s
 	}); err != nil {
 		return a.fail(err)
@@ -363,6 +365,9 @@ func (a *App) Connect() (State, error) {
 		opts.LogLevel = "debug"
 	}
 	opts.SiteDomains, opts.SiteCIDRs = sites.Split(d.ActiveSites())
+	if d.Settings.AppMode != "" && d.Settings.AppMode != apps.ModeOff {
+		opts.AppMode, opts.Apps = d.Settings.AppMode, d.Apps
+	}
 	log.Printf("connect: server=%q proto=%s endpoint=%s:%d mode=%s sites=%s(%d) dnsDirect=%v",
 		server.Name, server.Protocol, server.Address, server.Port, d.Settings.Mode, d.Settings.SiteMode, len(d.ActiveSites()), opts.DNSDirect)
 	if err := a.eng.Connect(server, opts, d.Settings.AutoConnect); err != nil {

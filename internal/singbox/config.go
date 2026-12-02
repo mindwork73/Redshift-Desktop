@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"redshift/internal/apps"
 	"redshift/internal/sites"
 	"redshift/internal/sub"
 )
@@ -57,6 +58,10 @@ type Options struct {
 	// the server is down, so services hosted in Russia under foreign domains
 	// (vk.com, yandex.com, …) still resolve and go direct via geoip-ru.
 	DNSDirect bool
+	// AppMode/Apps: per-application split tunneling (entries from the apps
+	// package: executable names or full paths).
+	AppMode apps.Mode `json:"appMode,omitempty"`
+	Apps    []string  `json:"apps,omitempty"`
 	Resolver  func(ctx context.Context, host string) (string, error) `json:"-"`
 }
 
@@ -156,6 +161,17 @@ func (o Options) siteMode() sites.Mode {
 	return sites.ModeOff
 }
 
+func (o Options) appMode() apps.Mode {
+	if len(o.Apps) == 0 {
+		return apps.ModeOff
+	}
+	switch o.AppMode {
+	case apps.ModeOnly, apps.ModeExcept:
+		return o.AppMode
+	}
+	return apps.ModeOff
+}
+
 func (o Options) russiaDirect() bool {
 	return o.Mode == RoutingRules && o.BypassRussia && o.siteMode() != sites.ModeOnly
 }
@@ -213,13 +229,22 @@ func routeConfig(tag string, o Options) obj {
 		{"action": "sniff"},
 		{"protocol": "dns", "action": "hijack-dns"},
 		{"ip_is_private": true, "outbound": "direct"},
-		{"network": []string{"udp"}, "port": []int{443}, "action": "reject"},
 	}...)
+	if o.appMode() == apps.ModeExcept {
+		rules = append(rules, obj{"process_path_regex": apps.Regexes(o.Apps), "outbound": "direct"})
+	}
+	rules = append(rules, obj{"network": []string{"udp"}, "port": []int{443}, "action": "reject"})
+	if o.appMode() == apps.ModeOnly {
+		rules = append(rules, obj{"process_path_regex": apps.Regexes(o.Apps), "outbound": tag})
+	}
 	ruleSets := []obj{}
 	if o.BlockAds && o.Mode == RoutingRules {
 		rules = append(rules, obj{"domain_suffix": adDomainSuffixes, "outbound": "block"})
 	}
 	final := tag
+	if o.appMode() == apps.ModeOnly {
+		final = "direct"
+	}
 	switch o.siteMode() {
 	case sites.ModeOnly:
 		rules = append(rules, obj{"rule_set": []string{"user-sites"}, "outbound": tag})
@@ -242,7 +267,7 @@ func routeConfig(tag string, o Options) obj {
 		"auto_detect_interface":   true,
 		"default_domain_resolver": "local-dns",
 	}
-	if o.SelfPath != "" {
+	if o.SelfPath != "" || o.appMode() != apps.ModeOff {
 		r["find_process"] = true
 	}
 	if len(ruleSets) > 0 {

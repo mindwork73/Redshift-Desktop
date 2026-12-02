@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"redshift/internal/apps"
 	"redshift/internal/sites"
 	"redshift/internal/sub"
 )
@@ -17,6 +18,7 @@ type Settings struct {
 	BypassRussia bool       `json:"bypassRussia"`
 	BlockAds     bool       `json:"blockAds"`
 	SiteMode     sites.Mode `json:"siteMode"`
+	AppMode      apps.Mode  `json:"appMode,omitempty"`
 	AutoConnect  bool       `json:"autoConnect"`
 	// AutoStart launches RedShift (minimized to the tray) at Windows logon.
 	AutoStart  bool `json:"autoStart"`
@@ -51,6 +53,7 @@ type Data struct {
 	Settings         Settings      `json:"settings"`
 	SitesOnly        []sites.Entry `json:"sitesOnly"`
 	SitesExcept      []sites.Entry `json:"sitesExcept"`
+	Apps             []string      `json:"apps,omitempty"`
 
 	ResumeAfterUpdate bool   `json:"resumeAfterUpdate,omitempty"`
 	PendingUpdate     string `json:"pendingUpdate,omitempty"`

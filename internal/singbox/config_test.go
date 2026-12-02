@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"redshift/internal/apps"
 	"redshift/internal/sites"
 	"redshift/internal/sub"
 )
@@ -252,3 +253,35 @@ func TestDNSDirectWhileServerDown(t *testing.T) {
 }
 
 func mustJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+func TestAppSplitTunneling(t *testing.T) {
+	s := sub.ParseBody(sampleSubscription)[0]
+	list := []string{"Telegram.exe", `C:\Games\game.exe`}
+	for _, mode := range []apps.Mode{apps.ModeExcept, apps.ModeOnly} {
+		cfg, err := Build(s, Options{Mode: RoutingRules, BypassRussia: true, AppMode: mode, Apps: list, Resolver: noResolve})
+		if err != nil {
+			t.Fatal(err)
+		}
+		route := routeOf(t, cfg)["route"].(map[string]any)
+		if route["find_process"] != true {
+			t.Fatalf("%s: find_process off", mode)
+		}
+		var appRule map[string]any
+		for _, r := range route["rules"].([]any) {
+			if m := r.(map[string]any); m["process_path_regex"] != nil {
+				appRule = m
+			}
+		}
+		if appRule == nil {
+			t.Fatalf("%s: no app rule", mode)
+		}
+		wantOut, wantFinal := "direct", "proxy"
+		if mode == apps.ModeOnly {
+			wantOut, wantFinal = "proxy", "direct"
+		}
+		if appRule["outbound"] != wantOut || route["final"] != wantFinal {
+			t.Fatalf("%s: rule→%v final=%v", mode, appRule["outbound"], route["final"])
+		}
+		check(t, "apps-"+string(mode), cfg)
+	}
+}
