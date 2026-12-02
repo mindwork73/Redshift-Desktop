@@ -104,7 +104,7 @@ func (a *App) failover(currentID string) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			lat, err := a.probeServer(s)
+			lat, err := a.probeServer(context.Background(), s)
 			if err != nil {
 				log.Printf("failover: probe %q (%s): %v", s.Name, s.Protocol, err)
 				return
@@ -151,7 +151,7 @@ func (a *App) failover(currentID string) {
 	a.setNotice(fmt.Sprintf("«%s» не отвечал — переключились на «%s»", current.Name, best.Name))
 }
 
-func (a *App) probeServer(s sub.Server) (time.Duration, error) {
+func (a *App) probeServer(parent context.Context, s sub.Server) (time.Duration, error) {
 	port, err := core.FreePort()
 	if err != nil {
 		return 0, err
@@ -160,7 +160,7 @@ func (a *App) probeServer(s sub.Server) (time.Duration, error) {
 	if err != nil {
 		return 0, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), failoverProbeLimit+4*time.Second)
+	ctx, cancel := context.WithTimeout(parent, failoverProbeLimit+4*time.Second)
 	defer cancel()
 	return core.Probe(ctx, cfg, port, probeURL, failoverProbeLimit)
 }

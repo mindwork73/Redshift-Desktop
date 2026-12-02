@@ -42,6 +42,10 @@ type Source struct {
 type Data struct {
 	Sources     []Source      `json:"sources"`
 	SelectedID  string        `json:"selectedId"`
+	// SelectionChecked is false while SelectedID is only a default (the first
+	// server of a fresh subscription); the next connect then probes servers
+	// and settles on one that works on this network.
+	SelectionChecked bool `json:"selectionChecked,omitempty"`
 	Settings    Settings      `json:"settings"`
 	SitesOnly   []sites.Entry `json:"sitesOnly"`
 	SitesExcept []sites.Entry `json:"sitesExcept"`
@@ -199,6 +203,7 @@ func (d *Data) ensureSelection() {
 		return
 	}
 	d.SelectedID = ""
+	d.SelectionChecked = false
 	if all := d.Servers(); len(all) > 0 {
 		d.SelectedID = all[0].ID
 	}

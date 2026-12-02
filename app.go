@@ -165,6 +165,7 @@ func (a *App) Import(input string) (State, error) {
 		d.Upsert(store.Source{URL: res.URL, IsLink: isLink, Servers: res.Servers, Profile: res.Profile, UpdatedAt: time.Now()})
 		if isLink && len(res.Servers) > 0 {
 			d.SelectedID = res.Servers[0].ID
+			d.SelectionChecked = true
 		}
 	})
 	if err != nil {
@@ -227,7 +228,7 @@ func (a *App) RemoveSource(u string) (State, error) {
 
 func (a *App) Select(id string) (State, error) {
 	a.clearNotice()
-	if err := a.store.Update(func(d *store.Data) { d.SelectedID = id }); err != nil {
+	if err := a.store.Update(func(d *store.Data) { d.SelectedID, d.SelectionChecked = id, true }); err != nil {
 		return a.fail(err)
 	}
 	if a.core.Running() {
@@ -268,6 +269,10 @@ func (a *App) Connect() (State, error) {
 	}
 	if a.ctx != nil {
 		runtime.EventsEmit(a.ctx, "connecting")
+	}
+	if !d.SelectionChecked && !a.core.Running() {
+		server = a.pickFirstServer(server)
+		d = a.store.Snapshot()
 	}
 	opts := singbox.Options{
 		Mode:         singbox.RoutingMode(d.Settings.Mode),

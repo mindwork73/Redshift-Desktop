@@ -260,6 +260,10 @@ function wire() {
   wireSites();
   window.runtime.EventsOn("state", (s) => { state = s; busy = false; render(); });
   window.runtime.EventsOn("connecting", () => { busy = true; render(); });
+  window.runtime.EventsOn("autopick-probing", () => {
+    $("notice").hidden = false;
+    $("notice").textContent = "Подбираем сервер, который лучше всего работает в вашей сети…";
+  });
   window.runtime.EventsOn("failover-probing", (name) => {
     $("notice").hidden = false;
     $("notice").textContent = `«${name}» не отвечает — ищем рабочий сервер…`;
