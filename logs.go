@@ -6,9 +6,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	goruntime "runtime"
+	"sync"
+	"time"
 )
 
-const maxAppLog = 2 << 20
+const (
+	maxAppLog  = 2 << 20
+	maxCoreLog = 64 << 20
+)
 
 func (a *App) coreLogPath() string { return filepath.Join(a.dir, "core.log") }
 
@@ -43,4 +48,29 @@ func selfPath() string {
 		p = r
 	}
 	return p
+}
+
+var logWatchOnce sync.Once
+
+// startLogWatch keeps core.log under maxCoreLog: sing-box appends to it for
+// the whole session, and at debug level a busy day fills hundreds of MB.
+// Truncating in place is safe: the core opens the file with O_APPEND, so its
+// next write lands at the new end.
+func (a *App) startLogWatch() {
+	logWatchOnce.Do(func() {
+		go func() {
+			for range time.Tick(time.Minute) {
+				for _, name := range []string{"core.log", "core.prev.log"} {
+					path := filepath.Join(a.dir, name)
+					fi, err := os.Stat(path)
+					if err != nil || fi.Size() <= maxCoreLog {
+						continue
+					}
+					if err := os.Truncate(path, 0); err == nil {
+						log.Printf("logs: %s exceeded %d MB, truncated", name, maxCoreLog>>20)
+					}
+				}
+			}
+		}()
+	})
 }

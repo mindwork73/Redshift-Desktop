@@ -255,12 +255,12 @@ func (a *App) Connect() (State, error) {
 		BlockAds:     d.Settings.BlockAds,
 		SiteMode:     d.Settings.SiteMode,
 		GeoIPRuPath:  a.geoipPath(),
-		LogLevel:     "debug",
+		LogLevel:     "info",
 		LogPath:      a.coreLogPath(),
 		SelfPath:     selfPath(),
 	}
-	if d.Settings.QuietLog {
-		opts.LogLevel = "warn"
+	if d.Settings.VerboseLog {
+		opts.LogLevel = "debug"
 	}
 	opts.SiteDomains, opts.SiteCIDRs = sites.Split(d.ActiveSites())
 	cfg, err := singbox.Build(server, opts)
@@ -280,6 +280,7 @@ func (a *App) Connect() (State, error) {
 	a.activeID, a.lastErr = server.ID, ""
 	a.mu.Unlock()
 	a.startHealth(server.ID)
+	a.startLogWatch()
 	a.emit()
 	return a.GetState(), nil
 }

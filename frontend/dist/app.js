@@ -131,7 +131,7 @@ function renderSettings() {
   $("set-ru").checked = !!s.bypassRussia;
   $("set-ads").checked = !!s.blockAds;
   $("set-auto").checked = !!s.autoConnect;
-  $("set-verbose").checked = !s.quietLog;
+  $("set-verbose").checked = !!s.verboseLog;
   const mode = s.siteMode || "off";
   $("sites-summary").textContent = mode === "only" ? "Только сайты из списка через VPN"
     : mode === "except" ? "Все сайты, кроме списка, через VPN" : "Выключено";
@@ -222,7 +222,7 @@ function wire() {
       bypassRussia: $("set-ru").checked,
       blockAds: $("set-ads").checked,
       autoConnect: $("set-auto").checked,
-      quietLog: !$("set-verbose").checked,
+      verboseLog: $("set-verbose").checked,
     };
     settingsDirty = false;
     await act(() => api().SaveSettings(settings), true);

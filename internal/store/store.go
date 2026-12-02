@@ -18,7 +18,7 @@ type Settings struct {
 	BlockAds     bool       `json:"blockAds"`
 	SiteMode     sites.Mode `json:"siteMode"`
 	AutoConnect  bool       `json:"autoConnect"`
-	QuietLog     bool       `json:"quietLog"`
+	VerboseLog   bool       `json:"verboseLog"`
 
 	LegacySplitOnly    bool     `json:"splitOnly,omitempty"`
 	LegacySplitDomains []string `json:"splitDomains,omitempty"`
