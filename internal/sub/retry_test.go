@@ -2,6 +2,7 @@ package sub
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -26,5 +27,24 @@ func TestFetchSurvivesDroppedConnections(t *testing.T) {
 	}
 	if len(res.Servers) != 1 || res.Profile == nil || res.Profile.Expiry != 1999999999 || calls != 3 {
 		t.Fatalf("servers=%d profile=%+v calls=%d", len(res.Servers), res.Profile, calls)
+	}
+}
+
+type failingTransport struct{}
+
+func (failingTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("TLS handshake timeout")
+}
+
+func TestDirectThenViaFallsBackToTunnel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) }))
+	defer srv.Close()
+	direct := &http.Client{Transport: failingTransport{}}
+	body, _, status, err := GetDirectThenVia(context.Background(), direct, func() *http.Client { return http.DefaultClient }, srv.URL, "t")
+	if err != nil || status != 200 || string(body) != "ok" {
+		t.Fatalf("fallback: body=%q status=%d err=%v", body, status, err)
+	}
+	if _, _, _, err := GetDirectThenVia(context.Background(), direct, func() *http.Client { return nil }, srv.URL, "t"); err == nil {
+		t.Fatal("expected error without tunnel")
 	}
 }

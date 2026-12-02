@@ -65,6 +65,7 @@ func (a *App) healthLoop(ctx context.Context, serverID string) {
 		if err != nil {
 			failStreak++
 			log.Printf("health: FAIL after %d ms (streak %d): %v", ms, failStreak, err)
+			a.maybeFailover(serverID, failStreak)
 			continue
 		}
 		resp.Body.Close()

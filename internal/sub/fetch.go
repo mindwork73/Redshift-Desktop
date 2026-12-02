@@ -40,10 +40,13 @@ func NormalizeURL(u string) string {
 type Client struct {
 	HTTP      *http.Client
 	UserAgent string
+	// Via, when set, returns a client that goes through the active tunnel
+	// (nil when disconnected); used if the direct request fails.
+	Via func() *http.Client
 }
 
 func NewClient(userAgent string) *Client {
-	return &Client{HTTP: &http.Client{Timeout: 30 * time.Second}, UserAgent: userAgent}
+	return &Client{HTTP: &http.Client{Timeout: 20 * time.Second}, UserAgent: userAgent}
 }
 
 func (c *Client) Import(ctx context.Context, input string) (Result, error) {
@@ -67,9 +70,9 @@ func (c *Client) Import(ctx context.Context, input string) (Result, error) {
 }
 
 func (c *Client) Fetch(ctx context.Context, subURL string) (Result, error) {
-	body, header, status, err := GetWithRetry(ctx, c.HTTP, NormalizeURL(subURL), c.UserAgent)
+	body, header, status, err := GetDirectThenVia(ctx, c.HTTP, c.Via, NormalizeURL(subURL), c.UserAgent)
 	if err != nil {
-		return Result{}, fmt.Errorf("подписка недоступна (4 попытки): %w", err)
+		return Result{}, fmt.Errorf("подписка недоступна: %w", err)
 	}
 	if status != http.StatusOK {
 		return Result{}, fmt.Errorf("подписка ответила HTTP %d", status)

@@ -56,9 +56,11 @@ func (a *App) updateLoop() {
 }
 
 func (a *App) CheckUpdate() (UpdateInfo, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	body, _, status, err := sub.GetWithRetry(ctx, http.DefaultClient, updateURL, "RedShift-Desktop/"+Version)
+	direct := &http.Client{Timeout: 15 * time.Second}
+	via := func() *http.Client { return a.tunnelClient(20 * time.Second) }
+	body, _, status, err := sub.GetDirectThenVia(ctx, direct, via, updateURL, "RedShift-Desktop/"+Version)
 	if err != nil {
 		return UpdateInfo{}, fmt.Errorf("сервер обновлений недоступен: %w", err)
 	}
@@ -122,10 +124,18 @@ func (a *App) InstallUpdate() error {
 		return errors.New("в манифесте нет контрольной суммы sha256 — установка отменена")
 	}
 	var path string
-	for attempt := 0; attempt < 3; attempt++ {
-		if path, err = a.downloadInstaller(info); err == nil || strings.Contains(err.Error(), "контрольная сумма") {
+	direct := &http.Client{Timeout: 15 * time.Minute}
+	for attempt := 0; attempt < 4; attempt++ {
+		client := direct
+		if attempt >= 2 {
+			if t := a.tunnelClient(15 * time.Minute); t != nil {
+				client = t
+			}
+		}
+		if path, err = a.downloadInstaller(info, client); err == nil || strings.Contains(err.Error(), "контрольная сумма") {
 			break
 		}
+		log.Printf("update: download attempt %d failed: %v", attempt+1, err)
 		time.Sleep(time.Duration(attempt+1) * time.Second)
 	}
 	if err != nil {
@@ -163,7 +173,7 @@ func (a *App) progress(stage string, percent int) {
 	}
 }
 
-func (a *App) downloadInstaller(info UpdateInfo) (string, error) {
+func (a *App) downloadInstaller(info UpdateInfo, client *http.Client) (string, error) {
 	dir := filepath.Join(os.TempDir(), "RedShift-update")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -172,7 +182,6 @@ func (a *App) downloadInstaller(info UpdateInfo) (string, error) {
 	if ok, _ := fileHasHash(path, info.SHA256); ok {
 		return path, nil
 	}
-	client := &http.Client{Timeout: 15 * time.Minute}
 	req, err := http.NewRequest(http.MethodGet, info.URL, nil)
 	if err != nil {
 		return "", err

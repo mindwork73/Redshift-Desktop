@@ -19,6 +19,9 @@ type Settings struct {
 	SiteMode     sites.Mode `json:"siteMode"`
 	AutoConnect  bool       `json:"autoConnect"`
 	VerboseLog   bool       `json:"verboseLog"`
+	// DisableFailover turns off automatic switching to another server when
+	// the active one stops answering (on by default).
+	DisableFailover bool `json:"disableFailover"`
 
 	LegacySplitOnly    bool     `json:"splitOnly,omitempty"`
 	LegacySplitDomains []string `json:"splitDomains,omitempty"`

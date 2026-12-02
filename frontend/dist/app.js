@@ -80,6 +80,8 @@ function render() {
   $("profile").hidden = !profileText;
   $("profile").textContent = profileText;
 
+  $("notice").hidden = !state.notice;
+  $("notice").textContent = state.notice || "";
   $("error").hidden = !state.error;
   $("error").textContent = state.error || "";
 
@@ -131,6 +133,7 @@ function renderSettings() {
   $("set-ru").checked = !!s.bypassRussia;
   $("set-ads").checked = !!s.blockAds;
   $("set-auto").checked = !!s.autoConnect;
+  $("set-failover").checked = !s.disableFailover;
   $("set-verbose").checked = !!s.verboseLog;
   const mode = s.siteMode || "off";
   $("sites-summary").textContent = mode === "only" ? "Только сайты из списка через VPN"
@@ -213,7 +216,7 @@ function wire() {
       render();
     }
   };
-  for (const id of ["set-mode", "set-ru", "set-ads", "set-auto", "set-verbose"]) {
+  for (const id of ["set-mode", "set-ru", "set-ads", "set-auto", "set-failover", "set-verbose"]) {
     $(id).addEventListener("input", () => { settingsDirty = true; });
   }
   $("save-settings").onclick = async () => {
@@ -222,6 +225,7 @@ function wire() {
       bypassRussia: $("set-ru").checked,
       blockAds: $("set-ads").checked,
       autoConnect: $("set-auto").checked,
+      disableFailover: !$("set-failover").checked,
       verboseLog: $("set-verbose").checked,
     };
     settingsDirty = false;
@@ -256,6 +260,10 @@ function wire() {
   wireSites();
   window.runtime.EventsOn("state", (s) => { state = s; busy = false; render(); });
   window.runtime.EventsOn("connecting", () => { busy = true; render(); });
+  window.runtime.EventsOn("failover-probing", (name) => {
+    $("notice").hidden = false;
+    $("notice").textContent = `«${name}» не отвечает — ищем рабочий сервер…`;
+  });
 }
 
 window.addEventListener("DOMContentLoaded", async () => {

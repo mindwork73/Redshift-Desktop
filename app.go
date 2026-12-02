@@ -44,6 +44,7 @@ type App struct {
 	tray       *tray
 	upd        updater
 	healthStop context.CancelFunc
+	fo         failoverState
 }
 
 type State struct {
@@ -54,10 +55,25 @@ type State struct {
 	Connected bool           `json:"connected"`
 	ActiveID  string         `json:"activeId"`
 	Error     string         `json:"error,omitempty"`
+	Notice    string         `json:"notice,omitempty"`
 	IsAdmin   bool           `json:"isAdmin"`
 }
 
-func NewApp() *App { return &App{subs: sub.NewClient("RedShift-Desktop/" + Version)} }
+func NewApp() *App {
+	a := &App{subs: sub.NewClient("RedShift-Desktop/" + Version)}
+	a.subs.Via = func() *http.Client { return a.tunnelClient(30 * time.Second) }
+	return a
+}
+
+// tunnelClient returns an HTTP client that goes through the active tunnel,
+// or nil when disconnected. The app's own requests normally bypass the VPN.
+func (a *App) tunnelClient(timeout time.Duration) *http.Client {
+	if !a.core.Running() {
+		return nil
+	}
+	proxy, _ := url.Parse("http://127.0.0.1:" + strconv.Itoa(singbox.MixedPort))
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{Proxy: http.ProxyURL(proxy)}}
+}
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
@@ -115,6 +131,7 @@ func (a *App) GetState() State {
 	a.mu.Lock()
 	s.Connected, s.ActiveID, s.Error = a.core.Running(), a.activeID, a.lastErr
 	a.mu.Unlock()
+	s.Notice = a.notice()
 	return s
 }
 
@@ -137,7 +154,7 @@ func (a *App) Import(input string) (State, error) {
 	if a.store == nil {
 		return a.fail(errors.New("хранилище не открыто"))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	res, err := a.subs.Import(ctx, input)
 	if err != nil {
@@ -180,7 +197,7 @@ func (a *App) Refresh() (State, error) {
 }
 
 func (a *App) refreshSource(u string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	res, err := a.subs.Fetch(ctx, u)
 	if err != nil {
@@ -209,6 +226,7 @@ func (a *App) RemoveSource(u string) (State, error) {
 }
 
 func (a *App) Select(id string) (State, error) {
+	a.clearNotice()
 	if err := a.store.Update(func(d *store.Data) { d.SelectedID = id }); err != nil {
 		return a.fail(err)
 	}
@@ -289,6 +307,7 @@ func (a *App) Connect() (State, error) {
 
 func (a *App) Disconnect() (State, error) {
 	a.stopHealth()
+	a.clearNotice()
 	err := a.core.Stop()
 	a.mu.Lock()
 	a.activeID = ""

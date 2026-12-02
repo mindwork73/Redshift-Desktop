@@ -47,14 +47,14 @@ func TestDownloadVerifiesHash(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	t.Setenv("NO_PROXY", "*")
 	a := &App{}
-	path, err := a.downloadInstaller(UpdateInfo{Version: "9.9.9", URL: srv.URL, SHA256: hex.EncodeToString(sum[:])})
+	path, err := a.downloadInstaller(UpdateInfo{Version: "9.9.9", URL: srv.URL, SHA256: hex.EncodeToString(sum[:])}, http.DefaultClient)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(path); string(got) != string(payload) {
 		t.Fatal("payload mismatch")
 	}
-	if _, err := a.downloadInstaller(UpdateInfo{Version: "9.9.8", URL: srv.URL, SHA256: "00" + hex.EncodeToString(sum[1:])}); err == nil {
+	if _, err := a.downloadInstaller(UpdateInfo{Version: "9.9.8", URL: srv.URL, SHA256: "00" + hex.EncodeToString(sum[1:])}, http.DefaultClient); err == nil {
 		t.Fatal("tampered hash accepted")
 	}
 }

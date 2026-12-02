@@ -202,3 +202,8 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 #view-sites .add-row, #view-sites .list-toolbar { margin: 6px 0; }
 #sites-status:empty { display: none; }
 #view-sites h2 { margin-top: 2px; }
+
+.notice {
+  margin-top: 14px; padding: 12px 16px; border-radius: 14px;
+  background: var(--accent-soft); color: var(--accent); font-size: 13px;
+}
