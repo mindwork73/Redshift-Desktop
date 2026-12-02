@@ -4,6 +4,7 @@ import (
 	"embed"
 	_ "embed"
 	"log"
+	"os"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -11,7 +12,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
-var Version = "0.1.13"
+var Version = "0.1.14"
 
 //go:embed all:frontend/dist
 var frontend embed.FS
@@ -21,6 +22,12 @@ var geoipRu []byte
 
 func main() {
 	app := NewApp()
+	startHidden := false
+	for _, arg := range os.Args[1:] {
+		if arg == "--autostart" {
+			startHidden = true
+		}
+	}
 	err := wails.Run(&options.App{
 		Title:             "RedShift",
 		Width:             420,
@@ -32,6 +39,7 @@ func main() {
 		OnStartup:         app.startup,
 		OnShutdown:        app.shutdown,
 		HideWindowOnClose: true,
+		StartHidden:       startHidden,
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId:               "ru.redpillcloud.redshift.desktop",
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) { app.showWindow() },

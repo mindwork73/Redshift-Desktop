@@ -133,6 +133,7 @@ function renderSettings() {
   $("set-ru").checked = !!s.bypassRussia;
   $("set-ads").checked = !!s.blockAds;
   $("set-auto").checked = !!s.autoConnect;
+  $("set-autostart").checked = !!s.autoStart;
   $("set-failover").checked = !s.disableFailover;
   $("set-verbose").checked = !!s.verboseLog;
   const mode = s.siteMode || "off";
@@ -216,15 +217,20 @@ function wire() {
       render();
     }
   };
-  for (const id of ["set-mode", "set-ru", "set-ads", "set-auto", "set-failover", "set-verbose"]) {
+  for (const id of ["set-mode", "set-ru", "set-ads", "set-auto", "set-autostart", "set-failover", "set-verbose"]) {
     $(id).addEventListener("input", () => { settingsDirty = true; });
   }
+  $("set-autostart").addEventListener("change", () => {
+    // starting with Windows is only useful together with connecting
+    if ($("set-autostart").checked) $("set-auto").checked = true;
+  });
   $("save-settings").onclick = async () => {
     const settings = {
       mode: $("set-mode").value,
       bypassRussia: $("set-ru").checked,
       blockAds: $("set-ads").checked,
       autoConnect: $("set-auto").checked,
+      autoStart: $("set-autostart").checked,
       disableFailover: !$("set-failover").checked,
       verboseLog: $("set-verbose").checked,
     };

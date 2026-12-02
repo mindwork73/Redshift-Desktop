@@ -97,6 +97,14 @@ Section
     !insertmacro wails.files
     Delete "$INSTDIR\${PRODUCT_EXECUTABLE}.old"
 
+    ; Leftovers of the old Kotlin prototype installed into the same folder
+    ${If} ${FileExists} "$INSTDIR\app\RedShift.cfg"
+        RMDir /r "$INSTDIR\app"
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\runtime\release"
+        RMDir /r "$INSTDIR\runtime"
+    ${EndIf}
+
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     ${IfNot} ${Silent}
         CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
@@ -120,7 +128,7 @@ Section "uninstall"
     !insertmacro wails.setShellContext
     !insertmacro closeRunningApp
 
-    RMDir /r "$AppData\${PRODUCT_EXECUTABLE}"
+    nsExec::Exec 'schtasks /Delete /TN "RedShift" /F'
     RMDir /r $INSTDIR
 
     Delete "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk"

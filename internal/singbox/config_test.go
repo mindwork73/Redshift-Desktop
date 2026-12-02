@@ -228,3 +228,27 @@ func TestQUICIsRejected(t *testing.T) {
 	}
 	check(t, "quic", cfg)
 }
+
+func TestDNSDirectWhileServerDown(t *testing.T) {
+	s := sub.ParseBody(sampleSubscription)[0]
+	for _, direct := range []bool{false, true} {
+		cfg, err := Build(s, Options{Mode: RoutingRules, BypassRussia: true, SelfPath: `C:\RedShift.exe`, DNSDirect: direct, Resolver: noResolve})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dns := routeOf(t, cfg)["dns"].(map[string]any)
+		want := "remote-dns"
+		if direct {
+			want = "local-dns"
+		}
+		if dns["final"] != want {
+			t.Fatalf("direct=%v final=%v", direct, dns["final"])
+		}
+		if strings.Contains(mustJSON(dns["rules"]), "remote-dns") == direct && direct {
+			t.Fatalf("direct mode still routes DNS through the server: %v", dns["rules"])
+		}
+		check(t, "dnsdirect", cfg)
+	}
+}
+
+func mustJSON(v any) string { b, _ := json.Marshal(v); return string(b) }

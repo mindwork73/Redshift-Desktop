@@ -121,7 +121,8 @@ func (a *App) failover(currentID string) {
 	}
 	if len(good) == 0 {
 		log.Printf("failover: no working server found")
-		a.setNotice(fmt.Sprintf("«%s» не отвечает, и ни один из проверенных серверов не ответил", current.Name))
+		a.setNotice(fmt.Sprintf("«%s» не отвечает, и ни один из проверенных серверов не ответил. Российские сайты пока работают напрямую", current.Name))
+		a.enterDNSDirect(currentID)
 		return
 	}
 	sort.Slice(good, func(i, j int) bool {
@@ -142,6 +143,7 @@ func (a *App) failover(currentID string) {
 		return
 	}
 	log.Printf("failover: switching %q -> %q", current.Name, best.Name)
+	a.setDNSDirect(false)
 	if err := a.store.Update(func(d *store.Data) { d.SelectedID = best.ID }); err != nil {
 		return
 	}
@@ -200,4 +202,50 @@ func (a *App) clearNotice() {
 	a.fo.mu.Lock()
 	a.fo.notice = ""
 	a.fo.mu.Unlock()
+}
+
+func (a *App) setDNSDirect(v bool) {
+	a.mu.Lock()
+	a.dnsDirect = v
+	a.mu.Unlock()
+}
+
+func (a *App) dnsDirectOn() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.dnsDirect
+}
+
+// enterDNSDirect reconnects to the same (dead) server with DNS resolved
+// directly; the health loop keeps probing and failover keeps searching.
+func (a *App) enterDNSDirect(serverID string) {
+	a.mu.Lock()
+	ok := !a.dnsDirect && a.activeID == serverID
+	if ok {
+		a.dnsDirect = true
+	}
+	a.mu.Unlock()
+	if !ok || !a.core.Running() {
+		return
+	}
+	log.Printf("dns: server down, resolving directly until it answers")
+	notice := a.notice()
+	_, _ = a.Connect()
+	a.setNotice(notice)
+}
+
+// leaveDNSDirect restores normal DNS once the server answers again.
+func (a *App) leaveDNSDirect(serverID string) {
+	a.mu.Lock()
+	ok := a.dnsDirect && a.activeID == serverID
+	if ok {
+		a.dnsDirect = false
+	}
+	a.mu.Unlock()
+	if !ok || !a.core.Running() {
+		return
+	}
+	log.Printf("dns: server answers again, DNS back through the tunnel")
+	a.clearNotice()
+	_, _ = a.Connect()
 }

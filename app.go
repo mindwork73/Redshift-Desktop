@@ -45,6 +45,7 @@ type App struct {
 	upd        updater
 	healthStop context.CancelFunc
 	fo         failoverState
+	dnsDirect  bool // server down and no replacement: DNS goes direct
 }
 
 type State struct {
@@ -92,6 +93,8 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.store = st
 	removeOldExecutable()
+	removePrototypeLeftovers(dir)
+	go a.syncAutoStart()
 	a.checkUpdateOutcome()
 	a.tray = startTray(a)
 	_ = os.WriteFile(a.geoipPath(), geoipRu, 0o600)
@@ -228,6 +231,7 @@ func (a *App) RemoveSource(u string) (State, error) {
 
 func (a *App) Select(id string) (State, error) {
 	a.clearNotice()
+	a.setDNSDirect(false)
 	if err := a.store.Update(func(d *store.Data) { d.SelectedID, d.SelectionChecked = id, true }); err != nil {
 		return a.fail(err)
 	}
@@ -239,6 +243,13 @@ func (a *App) Select(id string) (State, error) {
 }
 
 func (a *App) SaveSettings(s store.Settings) (State, error) {
+	if s.AutoStart != a.store.Snapshot().Settings.AutoStart {
+		if err := setAutoStart(s.AutoStart); err != nil {
+			log.Printf("autostart: %v", err)
+			return a.fail(errors.New("не удалось настроить автозапуск: " + err.Error()))
+		}
+		log.Printf("autostart: %v", s.AutoStart)
+	}
 	if err := a.store.Update(func(d *store.Data) {
 		s.SiteMode = d.Settings.SiteMode
 		d.Settings = s
@@ -284,6 +295,9 @@ func (a *App) Connect() (State, error) {
 		LogPath:      a.coreLogPath(),
 		SelfPath:     selfPath(),
 	}
+	a.mu.Lock()
+	opts.DNSDirect = a.dnsDirect
+	a.mu.Unlock()
 	if d.Settings.VerboseLog {
 		opts.LogLevel = "debug"
 	}
@@ -312,6 +326,7 @@ func (a *App) Connect() (State, error) {
 
 func (a *App) Disconnect() (State, error) {
 	a.stopHealth()
+	a.setDNSDirect(false)
 	a.clearNotice()
 	err := a.core.Stop()
 	a.mu.Lock()
@@ -425,4 +440,35 @@ func redact(cfg []byte) []byte {
 	walk(m)
 	out, _ := json.MarshalIndent(m, "", "  ")
 	return out
+}
+
+// syncAutoStart re-registers the logon task on every start so it keeps
+// pointing at the current executable (the install folder may change).
+func (a *App) syncAutoStart() {
+	if !a.store.Snapshot().Settings.AutoStart {
+		return
+	}
+	if err := setAutoStart(true); err != nil {
+		log.Printf("autostart: refresh failed: %v", err)
+	}
+}
+
+// removePrototypeLeftovers deletes files of the old Kotlin prototype that
+// shared the %APPDATA%\RedShift folder. Each item is recognised by content
+// the current app never writes.
+func removePrototypeLeftovers(dir string) {
+	if _, err := os.Stat(filepath.Join(dir, "engine", "sing-box.exe")); err == nil {
+		_ = os.RemoveAll(filepath.Join(dir, "engine"))
+		log.Printf("cleanup: removed prototype engine folder")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "singbox", "config.json")); err == nil {
+		_ = os.RemoveAll(filepath.Join(dir, "singbox"))
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, "settings.json")); err == nil && strings.Contains(string(raw), "cached_servers_json") {
+		_ = os.Remove(filepath.Join(dir, "settings.json"))
+		for _, f := range []string{"engine.log", "debug.log", "redshift.lock"} {
+			_ = os.Remove(filepath.Join(dir, f))
+		}
+		log.Printf("cleanup: removed prototype settings and logs")
+	}
 }

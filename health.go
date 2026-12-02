@@ -69,6 +69,10 @@ func (a *App) healthLoop(ctx context.Context, serverID string) {
 			continue
 		}
 		resp.Body.Close()
+		if a.dnsDirectOn() {
+			go a.leaveDNSDirect(serverID)
+			return
+		}
 		if failStreak > 0 {
 			log.Printf("health: recovered after %d failed checks, %d ms", failStreak, ms)
 			failStreak = 0

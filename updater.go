@@ -125,9 +125,9 @@ func (a *App) InstallUpdate() error {
 	}
 	var path string
 	direct := &http.Client{Timeout: 15 * time.Minute}
-	for attempt := 0; attempt < 4; attempt++ {
+	for attempt := 0; attempt < 6; attempt++ {
 		client := direct
-		if attempt >= 2 {
+		if attempt >= 3 {
 			if t := a.tunnelClient(15 * time.Minute); t != nil {
 				client = t
 			}
@@ -182,30 +182,52 @@ func (a *App) downloadInstaller(info UpdateInfo, client *http.Client) (string, e
 	if ok, _ := fileHasHash(path, info.SHA256); ok {
 		return path, nil
 	}
+	// A partial download left by a dropped connection is resumed with an
+	// HTTP Range request; the hash is rebuilt over the bytes already on disk.
+	tmp := path + ".part"
+	h := sha256.New()
+	var done int64
+	if st, err := os.Stat(tmp); err == nil && st.Size() > 0 && st.Size() < maxInstallerSize {
+		if pf, err := os.Open(tmp); err == nil {
+			done, _ = io.Copy(h, pf)
+			pf.Close()
+		}
+	}
 	req, err := http.NewRequest(http.MethodGet, info.URL, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "RedShift-Desktop/"+Version)
+	if done > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", done))
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("не удалось скачать обновление: %w", err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	var f *os.File
+	switch {
+	case done > 0 && resp.StatusCode == http.StatusPartialContent:
+		log.Printf("update: resuming download at %d bytes", done)
+		f, err = os.OpenFile(tmp, os.O_WRONLY|os.O_APPEND, 0o600)
+	case resp.StatusCode == http.StatusOK:
+		h.Reset()
+		done = 0
+		f, err = os.Create(tmp)
+	case resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+		os.Remove(tmp) // the part is complete or stale: start over next attempt
+		return "", errors.New("скачивание обновления: HTTP 416, начнём заново")
+	default:
 		return "", fmt.Errorf("скачивание обновления: HTTP %d", resp.StatusCode)
 	}
-	total := resp.ContentLength
-	if total <= 0 {
-		total = info.Size
-	}
-	tmp := path + ".part"
-	f, err := os.Create(tmp)
 	if err != nil {
 		return "", err
 	}
-	h := sha256.New()
-	var done int64
+	total := info.Size
+	if total <= 0 && resp.ContentLength > 0 {
+		total = done + resp.ContentLength
+	}
 	last := -1
 	buf := make([]byte, 256<<10)
 	for {
@@ -233,8 +255,7 @@ func (a *App) downloadInstaller(info UpdateInfo, client *http.Client) (string, e
 			break
 		}
 		if rerr != nil {
-			f.Close()
-			os.Remove(tmp)
+			f.Close() // keep the part: the next attempt resumes from here
 			return "", fmt.Errorf("обрыв при скачивании: %w", rerr)
 		}
 	}

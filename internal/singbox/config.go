@@ -53,6 +53,10 @@ type Options struct {
 	LogLevel     string
 	LogPath      string
 	SelfPath     string
+	// DNSDirect sends every DNS query to the local resolver. Used only while
+	// the server is down, so services hosted in Russia under foreign domains
+	// (vk.com, yandex.com, …) still resolve and go direct via geoip-ru.
+	DNSDirect bool
 	Resolver     func(ctx context.Context, host string) (string, error)
 }
 
@@ -157,7 +161,7 @@ func (o Options) russiaDirect() bool {
 }
 
 func dnsFinal(o Options) string {
-	if o.siteMode() == sites.ModeOnly {
+	if o.DNSDirect || o.siteMode() == sites.ModeOnly {
 		return "local-dns"
 	}
 	return "remote-dns"
@@ -167,6 +171,9 @@ func dnsRules(o Options) []obj {
 	rules := []obj{}
 	if o.SelfPath != "" {
 		rules = append(rules, obj{"process_path": []string{o.SelfPath}, "server": "local-dns"})
+	}
+	if o.DNSDirect {
+		return rules // the server is down: everything resolves directly
 	}
 	switch o.siteMode() {
 	case sites.ModeOnly:

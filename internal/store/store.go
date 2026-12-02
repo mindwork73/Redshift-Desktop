@@ -18,6 +18,8 @@ type Settings struct {
 	BlockAds     bool       `json:"blockAds"`
 	SiteMode     sites.Mode `json:"siteMode"`
 	AutoConnect  bool       `json:"autoConnect"`
+	// AutoStart launches RedShift (minimized to the tray) at Windows logon.
+	AutoStart bool `json:"autoStart"`
 	VerboseLog   bool       `json:"verboseLog"`
 	// DisableFailover turns off automatic switching to another server when
 	// the active one stops answering (on by default).
