@@ -9,12 +9,11 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"redshift/internal/singbox"
@@ -49,6 +48,21 @@ type vpnService struct {
 	private string
 	mu      sync.Mutex
 	state   svcState
+	// userGen grows with every connect/stop/forget from the window; a boot
+	// restore started under an older value gives up.
+	userGen atomic.Int64
+}
+
+// restorePause is the base delay between restore attempts (shorter in tests).
+var restorePause = 5 * time.Second
+
+// removeInstallerCopies deletes installers left by earlier updates (one that
+// is still running stays locked and goes next time).
+func (v *vpnService) removeInstallerCopies() {
+	old, _ := filepath.Glob(filepath.Join(v.private, "RedShift-Setup-*.exe"))
+	for _, p := range old {
+		_ = os.Remove(p)
+	}
 }
 
 func (v *vpnService) statePath() string { return filepath.Join(v.private, "state.json") }
@@ -64,7 +78,8 @@ func (v *vpnService) saveStateLocked() {
 	_ = os.WriteFile(v.statePath(), mustJSON(v.state), 0o600)
 }
 
-func (v *vpnService) restore() {
+func (v *vpnService) restore(gen int64) {
+	wanted := func() bool { return v.userGen.Load() == gen }
 	v.mu.Lock()
 	st := v.state
 	// Persist («подключаться при запуске») reconnects at every boot, even
@@ -81,13 +96,17 @@ func (v *vpnService) restore() {
 		if v.runner.status().Running {
 			return
 		}
-		err := v.runner.connect(st.Request.Server, st.Request.Options)
+		err := v.runner.connectIf(st.Request.Server, st.Request.Options, wanted)
+		if errors.Is(err, errSuperseded) {
+			log.Printf("service: restore cancelled by the user")
+			return
+		}
 		if err == nil {
 			log.Printf("service: restored connection to %q", st.Request.Server.Name)
 			return
 		}
 		log.Printf("service: restore attempt %d: %v", attempt+1, err)
-		time.Sleep(time.Duration(5*(attempt+1)) * time.Second)
+		time.Sleep(time.Duration(attempt+1) * restorePause)
 	}
 }
 
@@ -102,6 +121,7 @@ func (v *vpnService) handler() http.Handler {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		v.userGen.Add(1)
 		if err := v.runner.connect(req.Server, req.Options); err != nil {
 			log.Printf("service: connect %q: %v", req.Server.Name, err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -115,6 +135,7 @@ func (v *vpnService) handler() http.Handler {
 		writeJSON(w, v.runner.status())
 	})
 	mux.HandleFunc("/stop", func(w http.ResponseWriter, _ *http.Request) {
+		v.userGen.Add(1)
 		err := v.runner.stop()
 		v.mu.Lock()
 		v.state.Connected = false
@@ -129,6 +150,7 @@ func (v *vpnService) handler() http.Handler {
 	})
 	mux.HandleFunc("/forget", func(w http.ResponseWriter, _ *http.Request) {
 		// «Подключаться при запуске» was turned off: do not reconnect at boot
+		v.userGen.Add(1)
 		v.mu.Lock()
 		v.state.Persist = false
 		if v.state.Request != nil {
@@ -163,11 +185,11 @@ func (v *vpnService) update(req updateRequest) error {
 		return err
 	}
 	via := func() *http.Client {
-		if !v.runner.status().Running {
+		st := v.runner.status()
+		if !st.Running {
 			return nil
 		}
-		proxy, _ := url.Parse("http://127.0.0.1:" + strconv.Itoa(singbox.MixedPort))
-		return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(proxy)}}
+		return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(st.proxy())}}
 	}
 	info, err := fetchManifest(via)
 	if err != nil {
@@ -188,6 +210,7 @@ func (v *vpnService) update(req updateRequest) error {
 	if !strings.EqualFold(hex.EncodeToString(sum[:]), info.SHA256) {
 		return errors.New("контрольная сумма установщика не совпала")
 	}
+	v.removeInstallerCopies()
 	f, err := os.CreateTemp(v.private, "RedShift-Setup-*.exe")
 	if err != nil {
 		return err
@@ -207,6 +230,11 @@ func (v *vpnService) update(req updateRequest) error {
 	log.Printf("service: installing %s", info.Version)
 	return nil
 }
+
+// startInstallerHook lets tests observe the installer launch.
+var startInstallerHook = launchInstaller
+
+func startInstaller(path string) error { return startInstallerHook(path) }
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")

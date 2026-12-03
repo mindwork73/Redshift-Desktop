@@ -1,5 +1,3 @@
-//go:build !windows
-
 package main
 
 import (
@@ -13,6 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"redshift/internal/sub"
 )
 
 func newTestService(t *testing.T) (*vpnService, *httptest.Server) {
@@ -74,7 +75,7 @@ func TestServiceUpdateOnlyRunsManifestInstaller(t *testing.T) {
 
 	var started string
 	startInstallerHook = func(p string) error { started = p; return nil }
-	defer func() { startInstallerHook = func(string) error { return nil } }()
+	defer func() { startInstallerHook = launchInstaller }()
 
 	v, srv := newTestService(t)
 	good := filepath.Join(t.TempDir(), "setup.exe")
@@ -116,5 +117,41 @@ func TestServiceForgetClearsBootReconnect(t *testing.T) {
 	}
 	if v.state.Persist || v.state.Request.Persist {
 		t.Fatalf("persist kept: %+v", v.state)
+	}
+}
+
+// A stop from the window must cancel the reconnect attempts made at boot.
+func TestServiceStopCancelsRestore(t *testing.T) {
+	old := restorePause
+	restorePause = 200 * time.Millisecond
+	defer func() { restorePause = old }()
+	v, srv := newTestService(t)
+	// an unknown obfs makes the core refuse the config before any TUN exists
+	bad := sub.Server{ID: "x", Protocol: sub.ProtoHysteria2, Address: "203.0.113.1", Port: 1, Obfs: "bogus"}
+	v.state = svcState{Persist: true, Request: &connectRequest{Server: bad, Persist: true}}
+	done := make(chan struct{})
+	go func() { v.restore(v.userGen.Load()); close(done) }()
+	time.Sleep(100 * time.Millisecond)
+	if code, body := post(t, srv.URL+"/stop", struct{}{}); code != 200 {
+		t.Fatalf("stop: %d %s", code, body)
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second): // all 8 attempts would take over 7 s
+		t.Fatal("restore kept trying after stop")
+	}
+}
+
+func TestServiceRemovesOldInstallerCopies(t *testing.T) {
+	v, _ := newTestService(t)
+	old := filepath.Join(v.private, "RedShift-Setup-123.exe")
+	_ = os.WriteFile(old, []byte("x"), 0o600)
+	_ = os.WriteFile(v.statePath(), []byte("{}"), 0o600)
+	v.removeInstallerCopies()
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("old installer kept")
+	}
+	if _, err := os.Stat(v.statePath()); err != nil {
+		t.Fatal("state removed")
 	}
 }

@@ -181,6 +181,44 @@ async function measure() {
   }
 }
 
+function subscriptionServers() {
+  return (state?.sources || []).filter((s) => !s.isLink).flatMap((s) => s.servers || []);
+}
+
+// The list often comes back unchanged, so always say what the refresh did;
+// errors are shown here too (the error line lives on the home screen).
+async function refreshServers() {
+  const btn = $("refresh");
+  const status = $("refresh-status");
+  if (!subscriptionServers().length && !(state?.sources || []).some((s) => !s.isLink)) {
+    status.textContent = "Подписки нет: ключи vpn:// не обновляются, добавьте ссылку подписки.";
+    return;
+  }
+  const before = new Set(subscriptionServers().map((s) => s.id));
+  btn.disabled = true;
+  status.textContent = "Обновляем подписку…";
+  try {
+    state = await api().Refresh();
+    const now = subscriptionServers();
+    const ids = new Set(now.map((s) => s.id));
+    const added = now.filter((s) => !before.has(s.id)).map((s) => s.name);
+    const removed = [...before].filter((id) => !ids.has(id)).length;
+    const time = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    const parts = [`Обновлено в ${time}, в подписке серверов: ${now.length}`];
+    if (added.length) parts.push("новые: " + added.join(", "));
+    if (removed) parts.push(`убрано: ${removed}`);
+    if (!added.length && !removed) parts.push("изменений нет");
+    status.textContent = parts.join("; ") + ".";
+  } catch (e) {
+    state = await api().GetState();
+    status.textContent = "Не удалось обновить: " + String(e).replace(/^Error: */, "").replace(/https?:[^ "]+/g, "…");
+  } finally {
+    btn.disabled = false;
+    render();
+  }
+  pingAll();
+}
+
 async function pingAll() {
   await Promise.all(allServers().map(async (s) => {
     try { pings[s.id] = (await api().PingServer(s.id)) + " мс"; }
@@ -202,20 +240,26 @@ function wire() {
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => show(b.dataset.view)));
   $("power").onclick = togglePower;
   $("current-server").onclick = () => show("servers");
-  $("refresh").onclick = () => act(() => api().Refresh()).then(pingAll);
+  $("refresh").onclick = refreshServers;
   $("paste").onclick = async () => { $("import-input").value = await api().PasteFromClipboard(); };
   $("open-bot").onclick = () => api().OpenBot();
   $("import").onclick = async () => {
     const value = $("import-input").value.trim();
-    if (!value) return;
+    const status = $("import-status");
+    if (!value) {
+      status.textContent = "Сначала вставьте ссылку или ключ.";
+      return;
+    }
     $("import").disabled = true;
+    status.textContent = "Загружаем… Это может занять до полутора минут.";
     try {
       state = await api().Import(value);
       $("import-input").value = "";
+      status.textContent = "";
       show("servers");
-    } catch {
+    } catch (e) {
+      status.textContent = "Не удалось добавить: " + String(e).replace(/^Error: */, "");
       state = await api().GetState();
-      show("home");
     } finally {
       $("import").disabled = false;
       render();

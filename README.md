@@ -2,7 +2,7 @@
 
 Десктопный клиент RedPill Cloud для Windows (macOS — следующий этап). Тот же стек, что у Android RedShift: ядро **sing-box-lx** (AmneziaWG 2.0, XHTTP, REALITY, Trojan, Hysteria2), встроенное в приложение как Go-библиотека. Интерфейс — Wails v2 (WebView2) + HTML/CSS/JS без фреймворков.
 
-## Что умеет 0.1.12
+## Что умеет 0.1.19
 
 - Импорт подписки RedPill (`https://www.redpillcloud.ru/sub/…`, в т.ч. base64) и одиночных ссылок: `vpn://` (AmneziaWG из бота), `vless://` (REALITY / XHTTP), `trojan://`, `hy2://` / `hysteria2://`, `ss://`, `vmess://`.
 - Срок и тариф подписки из заголовков `profile-info` / `subscription-userinfo`.
@@ -13,7 +13,9 @@
 - Пинг TCP-серверов, проверка задержки через туннель, автообновление подписок старше 6 ч, автоподключение при запуске.
 - Установщик `RedShift-Setup-<версия>.exe` (NSIS: `C:\Program Files\RedShift`, ярлыки, деинсталлятор в «Приложениях»; данные пользователя в `%APPDATA%\RedShift` при удалении сохраняются).
 - Автообновление: проверка `latest.json` при запуске и раз в 6 ч, баннер «Доступна версия», скачивание только с `*.redpillcloud.ru` по https с обязательной проверкой sha256, тихая установка (`/S`) и перезапуск; если VPN был подключён — подключается снова.
-- Запрашивает права администратора при запуске (нужно для TUN).
+- Ядро работает в службе Windows «RedShift VPN», окну права администратора не нужны. Автозапуск с Windows и подключение при загрузке.
+- Раздельное туннелирование по приложениям: «мимо VPN» или «только через VPN».
+- Hysteria2 с обфускацией Salamander (`obfs`, `obfs-password`).
 - Журналы для диагностики: `%APPDATA%\RedShift\core.log` (ядро, `core.prev.log` — прошлое подключение), `app.log` (приложение + фоновый пульс туннеля каждые 15 с: `health: ok/SLOW/FAIL`).
 - Служебные запросы самого приложения (подписка, обновления) всегда идут мимо VPN; QUIC (UDP 443) отклоняется, чтобы браузеры сразу шли по HTTPS (QUIC не помещается в туннель AWG с MTU 1280).
 - AmneziaWG на Windows: ядро собирается Go ≥ 1.26.11 + патч `patches/wireguard-go-go126-empty-oob.patch` (обход golang/go#77875 — WSAEFAULT при пустом oob в WSASendMsg/WSARecvMsg).
@@ -21,7 +23,7 @@
 - Автопереключение: если сервер перестал отвечать (2 провала пульса подряд), приложение параллельно проверяет до 8 других серверов во временных ядрах без TUN (сначала другой транспорт: TCP↔UDP, без дублей одного AWG-ключа) и переключается на самый быстрый рабочий; не чаще раза в 2 минуты; выключается в настройках.
 - Подписка и обновления: сначала напрямую, при неудаче — через активный туннель (у части провайдеров TCP к мосту душится, а UDP-туннель через тот же мост работает).
 
-Не входит: Ghostlane / olcRTC, вход через Telegram, автозапуск с Windows.
+Не входит: Ghostlane / olcRTC, вход через Telegram.
 
 ## Отличия от Android-генератора конфига
 
@@ -35,7 +37,7 @@
 ## Выпуск обновления
 
 1. Поднять `productVersion` в `wails.json` (и `Version` в `main.go`).
-2. `./build.sh windows/amd64 -nsis` (нужен `makensis`) или `build.ps1` на Windows (нужен NSIS) → `build/bin/RedShift-Setup-<версия>.exe`.
+2. `./build.sh windows/amd64 -nsis` (нужен `makensis` 3.11+) или `build.ps1` на Windows (нужен NSIS 3.11+) → `build/bin/RedShift-Setup-<версия>.exe`.
 3. `powershell -File tools\publish-windows.ps1 -Installer build\bin\RedShift-Setup-<версия>.exe -Version <версия> -Changelog "что нового"` (сервер, ключ и каталог релизов — параметрами `-HostName/-Key/-ReleaseDir` или переменными `REDSHIFT_PUBLISH_*`): заливает установщик, бэкапит `latest.json`, обновляет секцию `windows`, проверяет манифест и sha256 по HTTPS. Установленные клиенты увидят обновление в течение 6 часов.
 
 ## Сборка

@@ -239,6 +239,12 @@ func parseHysteria2(link, name string, index int) (Server, error) {
 		Address: q.host, Port: q.port, Password: q.user, TLS: true,
 		SNI: firstNonEmpty(q.params.Get("sni"), q.host), ALPN: q.params.Get("alpn"),
 	}
+	if obfs := strings.ToLower(q.params.Get("obfs")); obfs != "" && obfs != "none" {
+		if obfs != "salamander" {
+			return Server{}, errors.New("unsupported hysteria2 obfs: " + obfs)
+		}
+		s.Obfs, s.ObfsPassword = obfs, q.params.Get("obfs-password")
+	}
 	if len(extra) > 0 {
 		b, _ := json.Marshal(extra)
 		s.Extra = string(b)

@@ -1,4 +1,10 @@
-Unicode true
+﻿Unicode true
+
+; Updates run this installer as SYSTEM; NSIS before 3.11 lets a local user
+; hijack its temp folder then (CVE-2025-43715).
+!if ${NSIS_PACKEDVERSION} < 0x0300B000
+    !error "NSIS 3.11 or newer is required"
+!endif
 
 !include "wails_tools.nsh"
 !include "LogicLib.nsh"

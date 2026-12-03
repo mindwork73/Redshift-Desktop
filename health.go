@@ -5,10 +5,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
-
-	"redshift/internal/singbox"
 )
 
 const (
@@ -38,10 +35,13 @@ func (a *App) stopHealth() {
 }
 
 func (a *App) healthLoop(ctx context.Context, serverID string) {
-	proxy, _ := url.Parse("http://127.0.0.1:" + strconv.Itoa(singbox.MixedPort))
+	var proxy *url.URL // follows the port of the running core
 	client := &http.Client{
-		Timeout:   healthTimeout,
-		Transport: &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true},
+		Timeout: healthTimeout,
+		Transport: &http.Transport{
+			Proxy:             func(*http.Request) (*url.URL, error) { return proxy, nil },
+			DisableKeepAlives: true,
+		},
 	}
 	failStreak := 0
 	ticker := time.NewTicker(healthEvery)
@@ -52,9 +52,18 @@ func (a *App) healthLoop(ctx context.Context, serverID string) {
 			return
 		case <-ticker.C:
 		}
-		if !a.eng.Running() {
+		st := a.eng.Status()
+		if st.Unknown {
+			// One missed answer must not end the checks (and failover with
+			// them); the next tick asks again.
+			log.Printf("health: service did not answer")
+			continue
+		} else if !st.Running {
+			log.Printf("health: core is not running, checks stopped")
+			a.emit()
 			return
 		}
+		proxy = st.proxy()
 		start := time.Now()
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, probeURL, nil)
 		resp, err := client.Do(req)
