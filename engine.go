@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -29,6 +30,8 @@ type engineStatus struct {
 	Running  bool   `json:"running"`
 	ServerID string `json:"serverId"`
 	Version  string `json:"version"`
+	// Unknown: the service did not answer, so Running says nothing.
+	Unknown bool `json:"-"`
 }
 
 // coreRunner owns one core instance and the files around it. It is used by
@@ -43,9 +46,20 @@ type coreRunner struct {
 	watch    sync.Once
 }
 
+var errSuperseded = errors.New("superseded by a newer request")
+
 func (r *coreRunner) connect(s sub.Server, o singbox.Options) error {
+	return r.connectIf(s, o, nil)
+}
+
+// connectIf connects unless wanted (checked once the lock is held, so a stop
+// that came first always wins) reports false.
+func (r *coreRunner) connectIf(s sub.Server, o singbox.Options, wanted func() bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if wanted != nil && !wanted() {
+		return errSuperseded
+	}
 	o.LogPath = filepath.Join(r.dir, "core.log")
 	o.GeoIPRuPath = r.geoip
 	o.SelfPath = selfPath()

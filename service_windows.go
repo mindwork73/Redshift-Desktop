@@ -119,7 +119,17 @@ func stopService(s *mgr.Service) {
 	}
 }
 
+// uninstallService removes the service with everything it left behind: its
+// data folder (holds keys) and the logon entries of signed-in users.
 func uninstallService() error {
+	if err := deleteService(); err != nil {
+		return err
+	}
+	removeAutoStartAllUsers()
+	return os.RemoveAll(serviceRoot())
+}
+
+func deleteService() error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return err
@@ -132,21 +142,6 @@ func uninstallService() error {
 	defer s.Close()
 	stopService(s)
 	return s.Delete()
-}
-
-func stopServiceForUpdate() error {
-	m, err := mgr.Connect()
-	if err != nil {
-		return err
-	}
-	defer m.Disconnect()
-	s, err := m.OpenService(serviceName)
-	if err != nil {
-		return nil
-	}
-	defer s.Close()
-	stopService(s)
-	return nil
 }
 
 // --- service body -------------------------------------------------------------
@@ -169,6 +164,7 @@ func runService() {
 	_ = os.WriteFile(geoip, geoipRu, 0o600)
 	v := &vpnService{runner: &coreRunner{dir: logs, geoip: geoip}, private: private}
 	v.loadState()
+	v.removeInstallerCopies()
 	removeOldExecutable() // SYSTEM may delete RedShift.exe.old left by an update
 	if err := svc.Run(serviceName, v); err != nil {
 		log.Printf("service: %v", err)
@@ -186,7 +182,7 @@ func (v *vpnService) Execute(_ []string, req <-chan svc.ChangeRequest, status ch
 	}
 	srv := &http.Server{Handler: v.handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
-	go v.restore()
+	go v.restore(v.userGen.Load())
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	for c := range req {
 		switch c.Cmd {
@@ -260,15 +256,16 @@ func (e *serviceEngine) Connect(s sub.Server, o singbox.Options, persist bool) e
 }
 
 func (e *serviceEngine) Stop() error {
-	_, err := e.call("/stop", nil, 20*time.Second)
+	// a connect in progress finishes (up to 30 s) before the stop runs
+	_, err := e.call("/stop", nil, 45*time.Second)
 	return err
 }
 
 func (e *serviceEngine) Status() engineStatus {
 	out, err := e.call("/status", nil, 3*time.Second)
 	var st engineStatus
-	if err == nil {
-		_ = json.Unmarshal(out, &st)
+	if err != nil || json.Unmarshal(out, &st) != nil {
+		return engineStatus{Unknown: true}
 	}
 	return st
 }
@@ -301,7 +298,7 @@ func relaunchAfterExit(exe string) {
 
 // startInstaller runs a verified installer detached from the service, which
 // the installer stops and restarts.
-func startInstaller(path string) error {
+func launchInstaller(path string) error {
 	cmd := exec.Command(path, "/S", "/svcupdate")
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP}
 	return cmd.Start()

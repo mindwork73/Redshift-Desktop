@@ -52,7 +52,14 @@ func (a *App) healthLoop(ctx context.Context, serverID string) {
 			return
 		case <-ticker.C:
 		}
-		if !a.eng.Running() {
+		if st := a.eng.Status(); st.Unknown {
+			// One missed answer must not end the checks (and failover with
+			// them); the next tick asks again.
+			log.Printf("health: service did not answer")
+			continue
+		} else if !st.Running {
+			log.Printf("health: core is not running, checks stopped")
+			a.emit()
 			return
 		}
 		start := time.Now()

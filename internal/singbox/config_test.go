@@ -285,3 +285,24 @@ func TestAppSplitTunneling(t *testing.T) {
 		check(t, "apps-"+string(mode), cfg)
 	}
 }
+
+func TestHysteria2Salamander(t *testing.T) {
+	s, err := sub.ParseLink("hy2://user:pass@203.0.113.10:53444?sni=example.com&alpn=h3&obfs=salamander&obfs-password=p%2Bw#x", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Obfs != "salamander" || s.ObfsPassword != "p+w" || s.Password != "user:pass" {
+		t.Fatalf("parse: %+v", s)
+	}
+	cfg, err := Build(s, Options{Resolver: noResolve})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cfg), `"obfs"`) || strings.Contains(string(cfg), "clash_api") {
+		t.Fatalf("config: %s", cfg)
+	}
+	if _, err := sub.ParseLink("hy2://u@203.0.113.10:1?obfs=other", 0); err == nil {
+		t.Fatal("unknown obfs accepted")
+	}
+	check(t, "salamander", cfg)
+}

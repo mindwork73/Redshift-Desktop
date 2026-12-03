@@ -47,7 +47,7 @@ func TestDownloadVerifiesHash(t *testing.T) {
 	sum := sha256.Sum256(payload)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(payload) }))
 	defer srv.Close()
-	t.Setenv("TMPDIR", t.TempDir())
+	setTempDir(t)
 	t.Setenv("NO_PROXY", "*")
 	a := &App{}
 	path, err := a.downloadInstaller(UpdateInfo{Version: "9.9.9", URL: srv.URL, SHA256: hex.EncodeToString(sum[:])}, http.DefaultClient)
@@ -84,7 +84,7 @@ func TestDownloadResumesAfterDrop(t *testing.T) {
 		http.ServeContent(w, r, "x.exe", time.Time{}, bytes.NewReader(payload))
 	}))
 	defer srv.Close()
-	t.Setenv("TMPDIR", t.TempDir())
+	setTempDir(t)
 	t.Setenv("NO_PROXY", "*")
 	a := &App{}
 	info := UpdateInfo{Version: "9.9.7", URL: srv.URL, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(payload))}
@@ -100,5 +100,13 @@ func TestDownloadResumesAfterDrop(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(path); !bytes.Equal(got, payload) {
 		t.Fatal("payload mismatch")
+	}
+}
+
+// setTempDir redirects os.TempDir on every platform (Windows reads TMP/TEMP).
+func setTempDir(t *testing.T) {
+	dir := t.TempDir()
+	for _, k := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(k, dir)
 	}
 }

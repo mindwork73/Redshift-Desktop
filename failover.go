@@ -138,7 +138,7 @@ func (a *App) failover(currentID string) {
 	a.mu.Lock()
 	stillActive := a.activeID == currentID
 	a.mu.Unlock()
-	if !stillActive || !a.eng.Running() {
+	if !stillActive || a.engineDown() {
 		log.Printf("failover: connection changed while probing, not switching")
 		return
 	}
@@ -225,7 +225,7 @@ func (a *App) enterDNSDirect(serverID string) {
 		a.dnsDirect = true
 	}
 	a.mu.Unlock()
-	if !ok || !a.eng.Running() {
+	if !ok || a.engineDown() {
 		return
 	}
 	log.Printf("dns: server down, resolving directly until it answers")
@@ -242,10 +242,17 @@ func (a *App) leaveDNSDirect(serverID string) {
 		a.dnsDirect = false
 	}
 	a.mu.Unlock()
-	if !ok || !a.eng.Running() {
+	if !ok || a.engineDown() {
 		return
 	}
 	log.Printf("dns: server answers again, DNS back through the tunnel")
 	a.clearNotice()
 	_, _ = a.Connect()
+}
+
+// engineDown reports that the core is certainly stopped; a service that did
+// not answer in time does not count.
+func (a *App) engineDown() bool {
+	st := a.eng.Status()
+	return !st.Running && !st.Unknown
 }

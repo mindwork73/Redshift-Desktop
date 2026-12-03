@@ -57,6 +57,9 @@ type Server struct {
 	Host        string `json:"host,omitempty"`
 	Extra       string `json:"extra,omitempty"`
 	ALPN        string `json:"alpn,omitempty"`
+	// Hysteria2 obfuscation (salamander).
+	Obfs         string `json:"obfs,omitempty"`
+	ObfsPassword string `json:"obfsPassword,omitempty"`
 
 	PrivateKey      string     `json:"privateKey,omitempty"`
 	PresharedKey    string     `json:"presharedKey,omitempty"`

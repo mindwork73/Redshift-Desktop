@@ -14,7 +14,6 @@ import (
 )
 
 const (
-	ClashAPIAddr  = "127.0.0.1:9090"
 	MixedPort     = 10809
 	tunAddressV4  = "172.19.0.1/30"
 	tunMTU        = 1400
@@ -60,9 +59,9 @@ type Options struct {
 	DNSDirect bool
 	// AppMode/Apps: per-application split tunneling (entries from the apps
 	// package: executable names or full paths).
-	AppMode apps.Mode `json:"appMode,omitempty"`
-	Apps    []string  `json:"apps,omitempty"`
-	Resolver  func(ctx context.Context, host string) (string, error) `json:"-"`
+	AppMode  apps.Mode                                              `json:"appMode,omitempty"`
+	Apps     []string                                               `json:"apps,omitempty"`
+	Resolver func(ctx context.Context, host string) (string, error) `json:"-"`
 }
 
 type obj = map[string]any
@@ -111,9 +110,6 @@ func Build(s sub.Server, o Options) ([]byte, error) {
 			{"type": "block", "tag": "block"},
 		},
 		"route": routeConfig(tag, o),
-		"experimental": obj{
-			"clash_api": obj{"external_controller": ClashAPIAddr, "default_mode": "Rule"},
-		},
 	}
 	if s.IsAmnezia() {
 		cfg["endpoints"] = []obj{amneziaEndpoint(tag, s)}
@@ -378,6 +374,9 @@ func outbound(tag string, s sub.Server) obj {
 			}
 		}
 		base["up_mbps"], base["down_mbps"] = up, down
+		if s.Obfs != "" {
+			base["obfs"] = obj{"type": s.Obfs, "password": s.ObfsPassword}
+		}
 		base["tls"] = tlsBlock(s, []string{"h3"})
 	case sub.ProtoShadowsocks:
 		base["type"] = "shadowsocks"

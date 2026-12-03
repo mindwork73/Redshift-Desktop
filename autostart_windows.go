@@ -43,6 +43,23 @@ func setAutoStart(on bool) error {
 	return k.SetStringValue(runValue, `"`+selfPath()+`" --autostart`)
 }
 
+// removeAutoStartAllUsers drops the Run entry of every loaded user profile:
+// the uninstaller may be elevated as a different user than the window's.
+func removeAutoStartAllUsers() {
+	sids, err := registry.USERS.ReadSubKeyNames(-1)
+	if err != nil {
+		return
+	}
+	for _, sid := range sids {
+		k, err := registry.OpenKey(registry.USERS, sid+`\`+runKey, registry.SET_VALUE)
+		if err != nil {
+			continue
+		}
+		_ = k.DeleteValue(runValue)
+		k.Close()
+	}
+}
+
 func removeLegacyLogonTask() {
 	cmd := exec.Command("schtasks", "/Delete", "/TN", legacyLogonTask, "/F")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
