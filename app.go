@@ -8,7 +8,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -71,11 +70,11 @@ func NewApp() *App {
 // tunnelClient returns an HTTP client that goes through the active tunnel,
 // or nil when disconnected. The app's own requests normally bypass the VPN.
 func (a *App) tunnelClient(timeout time.Duration) *http.Client {
-	if !a.eng.Running() {
+	st := a.eng.Status()
+	if !st.Running {
 		return nil
 	}
-	proxy, _ := url.Parse("http://127.0.0.1:" + strconv.Itoa(singbox.MixedPort))
-	return &http.Client{Timeout: timeout, Transport: &http.Transport{Proxy: http.ProxyURL(proxy)}}
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{Proxy: http.ProxyURL(st.proxy())}}
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -399,11 +398,11 @@ func (a *App) Disconnect() (State, error) {
 }
 
 func (a *App) TestConnection() (int, error) {
-	if !a.eng.Running() {
+	st := a.eng.Status()
+	if !st.Running {
 		return 0, errors.New("не подключено")
 	}
-	proxy, _ := url.Parse("http://127.0.0.1:" + strconv.Itoa(singbox.MixedPort))
-	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(proxy)}}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(st.proxy())}}
 	start := time.Now()
 	resp, err := client.Get(probeURL)
 	if err != nil {

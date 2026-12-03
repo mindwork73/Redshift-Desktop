@@ -14,6 +14,8 @@ import (
 )
 
 const (
+	// MixedPort is the preferred local proxy port; Options.MixedPort overrides
+	// it when another program already listens there.
 	MixedPort     = 10809
 	tunAddressV4  = "172.19.0.1/30"
 	tunMTU        = 1400
@@ -53,6 +55,7 @@ type Options struct {
 	LogLevel     string
 	LogPath      string
 	SelfPath     string
+	MixedPort    int `json:"-"` // set by the core runner, 0 = default
 	// DNSDirect sends every DNS query to the local resolver. Used only while
 	// the server is down, so services hosted in Russia under foreign domains
 	// (vk.com, yandex.com, …) still resolve and go direct via geoip-ru.
@@ -72,6 +75,9 @@ func Build(s sub.Server, o Options) ([]byte, error) {
 	}
 	if o.LogLevel == "" {
 		o.LogLevel = "warn"
+	}
+	if o.MixedPort == 0 {
+		o.MixedPort = MixedPort
 	}
 	if s.UsesTLS() && s.SNI == "" && net.ParseIP(s.Address) == nil {
 		s.SNI = s.Address
@@ -103,7 +109,7 @@ func Build(s sub.Server, o Options) ([]byte, error) {
 				"strict_route":   true,
 				"stack":          "mixed",
 			},
-			{"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": MixedPort},
+			{"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": o.MixedPort},
 		},
 		"outbounds": []obj{
 			{"type": "direct", "tag": "direct"},

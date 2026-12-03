@@ -9,10 +9,8 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -187,11 +185,11 @@ func (v *vpnService) update(req updateRequest) error {
 		return err
 	}
 	via := func() *http.Client {
-		if !v.runner.status().Running {
+		st := v.runner.status()
+		if !st.Running {
 			return nil
 		}
-		proxy, _ := url.Parse("http://127.0.0.1:" + strconv.Itoa(singbox.MixedPort))
-		return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(proxy)}}
+		return &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(st.proxy())}}
 	}
 	info, err := fetchManifest(via)
 	if err != nil {

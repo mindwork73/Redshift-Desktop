@@ -245,15 +245,21 @@ function wire() {
   $("open-bot").onclick = () => api().OpenBot();
   $("import").onclick = async () => {
     const value = $("import-input").value.trim();
-    if (!value) return;
+    const status = $("import-status");
+    if (!value) {
+      status.textContent = "Сначала вставьте ссылку или ключ.";
+      return;
+    }
     $("import").disabled = true;
+    status.textContent = "Загружаем… Это может занять до полутора минут.";
     try {
       state = await api().Import(value);
       $("import-input").value = "";
+      status.textContent = "";
       show("servers");
-    } catch {
+    } catch (e) {
+      status.textContent = "Не удалось добавить: " + String(e).replace(/^Error: */, "");
       state = await api().GetState();
-      show("home");
     } finally {
       $("import").disabled = false;
       render();

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -72,7 +73,7 @@ func (c *Client) Import(ctx context.Context, input string) (Result, error) {
 func (c *Client) Fetch(ctx context.Context, subURL string) (Result, error) {
 	body, header, status, err := GetDirectThenVia(ctx, c.HTTP, c.Via, NormalizeURL(subURL), c.UserAgent)
 	if err != nil {
-		return Result{}, fmt.Errorf("подписка недоступна: %w", err)
+		return Result{}, unavailable(err)
 	}
 	if status != http.StatusOK {
 		return Result{}, fmt.Errorf("подписка ответила HTTP %d", status)
@@ -85,6 +86,20 @@ func (c *Client) Fetch(ctx context.Context, subURL string) (Result, error) {
 		return Result{}, errors.New("в подписке нет поддерживаемых серверов")
 	}
 	return Result{URL: subURL, Servers: servers, Profile: profileFrom(header, string(body))}, nil
+}
+
+// unavailable words a failed download for the user. The address is left out:
+// it is the key to the subscription and ends up on screenshots.
+func unavailable(err error) error {
+	var ne net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+		return errors.New("подписка недоступна: сервер не ответил вовремя. Если включён другой VPN или прокси, выключите его и попробуйте ещё раз, либо смените сеть")
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return fmt.Errorf("подписка недоступна: %w", err)
 }
 
 func profileFrom(h http.Header, body string) *ProfileInfo {
