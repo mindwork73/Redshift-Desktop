@@ -14,7 +14,7 @@
     !define INFO_PRODUCTNAME "RedShift"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "0.1.17"
+    !define INFO_PRODUCTVERSION "0.1.18"
 !endif
 !ifndef INFO_COPYRIGHT
     !define INFO_COPYRIGHT "RedPill Cloud"

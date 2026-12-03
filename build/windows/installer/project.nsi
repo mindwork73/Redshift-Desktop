@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 
 ; Updates run this installer as SYSTEM; NSIS before 3.11 lets a local user
 ; hijack its temp folder then (CVE-2025-43715).
