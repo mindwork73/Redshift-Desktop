@@ -271,6 +271,11 @@ function wire() {
   $("set-autostart").addEventListener("change", () => {
     // starting with Windows is only useful together with connecting
     if ($("set-autostart").checked) $("set-auto").checked = true;
+    // and a VPN that comes up at boot needs the tray icon to be controlled
+    else $("set-auto").checked = false;
+  });
+  $("set-auto").addEventListener("change", () => {
+    if ($("set-auto").checked) $("set-autostart").checked = true;
   });
   $("save-settings").onclick = async () => {
     const settings = {

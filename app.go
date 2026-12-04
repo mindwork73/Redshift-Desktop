@@ -294,7 +294,19 @@ func (a *App) Select(id string) (State, error) {
 	return a.GetState(), nil
 }
 
+// startupSettings keeps «Подключаться при запуске» and «Запускать вместе с
+// Windows» consistent: with the service the tunnel comes up at boot, so a
+// user who asked for that also needs the window in the tray to control it.
+// (0.1.15–0.1.19 allowed a running VPN with no window and no tray icon.)
+func startupSettings(s store.Settings) store.Settings {
+	if s.AutoConnect {
+		s.AutoStart = true
+	}
+	return s
+}
+
 func (a *App) SaveSettings(s store.Settings) (State, error) {
+	s = startupSettings(s)
 	if !s.AutoConnect && a.store.Snapshot().Settings.AutoConnect {
 		if f, ok := a.eng.(interface{ Forget() error }); ok {
 			_ = f.Forget()
@@ -502,6 +514,12 @@ func redact(cfg []byte) []byte {
 // syncAutoStart re-registers the logon task on every start so it keeps
 // pointing at the current executable (the install folder may change).
 func (a *App) syncAutoStart() {
+	cur := a.store.Snapshot().Settings
+	if fixed := startupSettings(cur); fixed.AutoStart != cur.AutoStart {
+		log.Printf("autostart: enabled because «connect at startup» is on")
+		_ = a.store.Update(func(d *store.Data) { d.Settings.AutoStart = true })
+		a.emit()
+	}
 	if !a.store.Snapshot().Settings.AutoStart {
 		return
 	}
