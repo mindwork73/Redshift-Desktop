@@ -2,8 +2,10 @@ package main
 
 import (
 	_ "embed"
+	"log"
 	goruntime "runtime"
 	"sync"
+	"time"
 
 	"github.com/energye/systray"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -31,10 +33,29 @@ func startTray(a *App) *tray {
 		goruntime.LockOSThread()
 		systray.Run(t.onReady, func() {})
 	}()
+	go t.keepIcon()
 	return t
 }
 
+// keepIcon re-adds the tray icon if Windows lost it: at logon the app can
+// start before the taskbar is ready (0.1.20: running, connected, no icon).
+// Every 5 s for the first 2 minutes, then once a minute (explorer restarts).
+func (t *tray) keepIcon() {
+	start := time.Now()
+	for {
+		every := time.Minute
+		if time.Since(start) < 2*time.Minute {
+			every = 5 * time.Second
+		}
+		time.Sleep(every)
+		if systray.EnsureIcon() {
+			log.Printf("tray: icon was missing, added again (%.0f s after start)", time.Since(start).Seconds())
+		}
+	}
+}
+
 func (t *tray) onReady() {
+	log.Printf("tray: ready")
 	systray.SetIcon(trayIconOff)
 	systray.SetTooltip("RedShift — не подключено")
 	systray.SetOnClick(func(systray.IMenu) { t.app.showWindow() })

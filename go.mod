@@ -217,3 +217,5 @@ replace github.com/sagernet/sing-tun => ./third_party/sing-box-lx/submodules/sin
 replace github.com/sagernet/gvisor => ./third_party/sing-box-lx/submodules/gvisor
 
 replace github.com/metacubex/utls => ./third_party/sing-box-lx/submodules/utls
+
+replace github.com/energye/systray => ./internal/systray
