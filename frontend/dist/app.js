@@ -66,6 +66,7 @@ function render() {
   power.classList.toggle("on", state.connected && !busy);
   power.classList.toggle("busy", busy);
   power.disabled = busy;
+  power.setAttribute("aria-label", busy ? "Подключение" : state.connected ? "Отключить" : "Подключить");
   const label = $("status-label");
   label.className = "status-label" + (busy ? " busy" : state.connected ? " on" : "");
   label.textContent = busy ? "Подключение…" : state.connected ? "Подключено" : "Не подключено";

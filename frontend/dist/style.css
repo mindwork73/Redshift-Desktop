@@ -228,3 +228,32 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .running-head .hint { overflow: hidden; text-overflow: ellipsis; }
 .running-row { cursor: pointer; }
 .running-row:hover { background: var(--accent-soft); }
+
+/* Home styling follows the Android app's dark map and mint glass treatment. */
+.top { padding: 18px 22px 10px; }
+.logo { width: 34px; height: 34px; }
+.brand-block { display: flex; flex-direction: column; gap: 2px; }
+.brand { font-size: 15px; letter-spacing: 3px; }
+.brand-caption, .status-kicker { color: #9ea9a4; font-size: 9px; letter-spacing: 1.8px; }
+#view-home { position: relative; isolation: isolate; overflow-x: hidden; }
+#view-home::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: 45px -80px auto; height: 300px; opacity: .16;
+  background: url("world-map.svg") center / 150% auto no-repeat;
+  mask-image: linear-gradient(transparent, #000 25%, #000 65%, transparent);
+}
+.status-card { gap: 12px; padding: 30px 0 24px; }
+.status-label { color: var(--text); font-size: 20px; font-weight: 400; }
+.power {
+  width: 126px; height: 126px; margin-top: 17px;
+  border: 1px solid rgba(114,247,181,.35);
+  background: radial-gradient(circle at 50% 30%, #354c40, #171e1b 72%);
+  box-shadow: inset 0 0 0 8px #0e1712, 0 0 0 1px rgba(114,247,181,.08);
+  color: #fff;
+}
+.power.on { color: var(--accent); background: radial-gradient(circle at 50% 30%, #354c40, #171e1b 72%); border-color: var(--accent); box-shadow: inset 0 0 0 8px #0e1712, 0 0 38px rgba(114,247,181,.22); }
+.server-card { background: rgba(26,32,29,.9); border-color: rgba(255,255,255,.08); border-radius: 18px; }
+.server-card .chev { color: var(--accent); }
+.tabs { box-shadow: 0 12px 30px rgba(0,0,0,.35), inset 0 1px rgba(255,255,255,.05); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
