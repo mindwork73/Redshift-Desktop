@@ -1,0 +1,19 @@
+name: Windows legacy upgrade test
+
+on:
+  push:
+    branches: [work/upgrade-test-20261211]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test 0.1.14 to 0.1.21 installer transition
+        shell: pwsh
+        run: ./tools/test-legacy-upgrade.ps1
