@@ -5,8 +5,7 @@ $old = Join-Path $env:RUNNER_TEMP "RedShift-Setup-$oldVersion.exe"
 $new = Join-Path $env:RUNNER_TEMP 'RedShift-Setup-0.1.23.exe'
 Invoke-WebRequest -Uri "https://www.redpillcloud.ru/app/RedShift-Setup-$oldVersion.exe" -OutFile $old -TimeoutSec 180
 if ((Get-FileHash $old -Algorithm SHA256).Hash -ne $oldHashes[$oldVersion]) { throw 'Old installer hash mismatch' }
-gh release download v0.1.23 --repo mindwork73/Redshift-Desktop --pattern 'RedShift-Setup-0.1.23.exe' --dir $env:RUNNER_TEMP
-if ($LASTEXITCODE -ne 0) { throw 'Could not download draft release' }
+Invoke-WebRequest -Uri 'https://www.redpillcloud.ru/app/RedShift-Setup-0.1.23.exe' -OutFile $new -TimeoutSec 180
 if ((Get-FileHash $new -Algorithm SHA256).Hash -ne '0875C73123456BE42C3E32E104B977DBD725349C622AC087E1259773809F2334') { throw 'Candidate installer hash mismatch' }
 function Install([string]$path) {
     $p = Start-Process -FilePath $path -ArgumentList '/S','/norun' -Wait -PassThru
