@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"redshift/internal/healthprobe"
 	"redshift/internal/singbox"
 	"redshift/internal/sub"
 )
@@ -42,6 +43,21 @@ func TestProbeThroughLocalShadowsocks(t *testing.T) {
 		t.Logf("%s: %v err=%v", name, d, err)
 		if name == "good" && err != nil {
 			t.Fatalf("probe through working server failed: %v", err)
+		}
+		if name == "good" {
+			port, _ = FreePort()
+			cfg, err = singbox.BuildProbe(s, port, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "down", 503) }))
+			ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
+			_, err = ProbeTargets(ctx, cfg, port, []healthprobe.Target{{URL: bad.URL, Status: 204}, {URL: target.URL, Status: 204}}, 4*time.Second)
+			cancel()
+			bad.Close()
+			if err != nil {
+				t.Fatalf("healthy target through proxy should succeed: %v", err)
+			}
 		}
 		if name == "dead" && err == nil {
 			t.Fatal("probe through dead server succeeded")

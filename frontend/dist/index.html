@@ -10,8 +10,9 @@
   <main id="app">
     <header class="top">
       <img src="logo.png" alt="" class="logo">
-      <span class="brand-block"><span class="brand">REDSHIFT</span><span class="brand-caption">PRIVATE NETWORK</span></span>
+      <span class="brand-block"><span class="brand">Red<span>Shift</span></span><span class="brand-caption">PRIVATE NETWORK</span></span>
       <span class="spacer"></span>
+      <button id="open-speed" class="header-action" aria-label="Тест скорости" title="Тест скорости"><svg class="icon" aria-hidden="true"><use href="icons.svg#speed"/></svg></button>
       <span id="admin-warning" class="chip warn" hidden>Нет прав администратора</span>
     </header>
 
@@ -27,28 +28,46 @@
         <div class="status-kicker">СОСТОЯНИЕ СЕТИ</div>
         <div id="status-label" class="status-label">Не подключено</div>
         <button id="power" class="power" aria-label="Подключить">
-          <svg viewBox="0 0 24 24" width="54" height="54"><path d="M12 3v9" /><path d="M6.3 6.8a8 8 0 1 0 11.4 0" /></svg>
+          <svg class="icon power-icon" aria-hidden="true"><use href="icons.svg#power"/></svg>
         </button>
         <div id="latency" class="latency"></div>
       </div>
       <button id="current-server" class="server-card">
-        <span id="current-flag" class="flag">🌐</span>
+        <span id="current-flag" class="flag" aria-hidden="true"><svg class="icon"><use href="icons.svg#globe"/></svg></span>
         <span class="server-text">
           <span id="current-name" class="server-name">Сервер не выбран</span>
           <span id="current-proto" class="server-proto">Добавьте подписку или ключ</span>
         </span>
-        <span class="chev">›</span>
+        <svg class="icon chev" aria-hidden="true"><use href="icons.svg#forward"/></svg>
       </button>
+      <div id="quick-pick" class="quick-pick" hidden>
+        <div class="status-kicker quick-title"><svg class="icon" aria-hidden="true"><use href="icons.svg#bolt"/></svg> БЫСТРЫЙ ВЫБОР</div>
+        <div id="quick-servers" class="quick-servers"></div>
+      </div>
       <div id="notice" class="notice" hidden></div>
       <div id="profile" class="profile" hidden></div>
       <div id="error" class="error" hidden></div>
     </section>
 
+    <section id="view-speed" class="view" hidden>
+      <button id="speed-back" class="link back"><svg class="icon" aria-hidden="true"><use href="icons.svg#back"/></svg>Главная</button>
+      <h2>Тест скорости</h2>
+      <p class="hint">Измерение проходит через VPN и использует до 12 МБ трафика. Результат зависит от маршрута и сервера тестирования.</p>
+      <div class="speed-card">
+        <div class="status-kicker">СКОРОСТЬ СОЕДИНЕНИЯ</div>
+        <div id="speed-value" class="speed-value">—</div><div class="hint">Мбит/с · скачивание</div>
+        <div class="speed-metrics"><div><span>Задержка</span><strong id="speed-latency">—</strong></div><div><span>Отдача</span><strong id="speed-upload">—</strong></div></div>
+      </div>
+      <button id="speed-start" class="primary wide">Начать тест</button>
+      <p id="speed-status" class="hint" role="status">Для измерения подключите VPN.</p>
+    </section>
+
     <section id="view-servers" class="view" hidden>
       <div class="row-head">
         <h2>Серверы</h2>
-        <button id="refresh" class="ghost">Обновить</button>
+        <button id="refresh" class="ghost icon-button"><svg class="icon" aria-hidden="true"><use href="icons.svg#refresh"/></svg>Обновить</button>
       </div>
+      <input id="server-search" class="server-search" type="search" placeholder="Поиск по названию или протоколу" aria-label="Поиск серверов">
       <div id="refresh-status" class="hint"></div>
       <div id="server-list"></div>
     </section>
@@ -66,8 +85,18 @@
       <div id="sources"></div>
     </section>
 
+    <section id="view-profile" class="view" hidden>
+      <h2>Профиль</h2>
+      <div class="profile-hero"><div class="status-kicker">REDPILL CLOUD</div><h3>Ваша подписка</h3><p id="profile-detail" class="hint">Подписка не добавлена</p></div>
+      <div class="group profile-details"><div class="opt"><span>Подписки</span><strong id="profile-sources">—</strong></div><div class="opt"><span>Доступные серверы</span><strong id="profile-servers">—</strong></div></div>
+      <button id="profile-add" class="ghost wide">Добавить подписку или ключ</button>
+      <p class="hint">Данные берутся из добавленных подписок. Управление аккаунтом доступно в боте.</p>
+      <button id="profile-bot" class="link">Открыть @redpillcloudbot</button>
+    </section>
+
     <section id="view-settings" class="view" hidden>
       <h2>Настройки</h2>
+      <div class="section-label">ПОДКЛЮЧЕНИЕ</div>
       <div class="group">
         <label class="opt"><span>Маршрутизация</span>
           <select id="set-mode">
@@ -82,32 +111,38 @@
         <label class="opt"><span>Автопереключение, если сервер перестал отвечать</span><input type="checkbox" id="set-failover"></label>
       </div>
       <p class="hint">Крестик окна сворачивает RedShift в трей — VPN продолжает работать. Выйти полностью: правый клик по значку в трее → «Выход».</p>
+      <div class="section-label">РАЗДЕЛЬНОЕ ТУННЕЛИРОВАНИЕ</div>
       <button id="open-sites" class="server-card nav-row">
+        <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="icons.svg#sites"/></svg></span>
         <span class="server-text">
           <span class="server-name">Раздельное туннелирование по сайтам</span>
           <span id="sites-summary" class="server-proto">Выключено</span>
         </span>
-        <span class="chev">›</span>
+        <svg class="icon chev" aria-hidden="true"><use href="icons.svg#forward"/></svg>
       </button>
       <button id="open-apps" class="server-card nav-row">
+        <span class="feature-icon"><svg class="icon" aria-hidden="true"><use href="icons.svg#apps"/></svg></span>
         <span class="server-text">
           <span class="server-name">Раздельное туннелирование по приложениям</span>
           <span id="apps-summary" class="server-proto">Выключено</span>
         </span>
-        <span class="chev">›</span>
+        <svg class="icon chev" aria-hidden="true"><use href="icons.svg#forward"/></svg>
       </button>
       <button id="save-settings" class="primary wide">Сохранить</button>
+      <div class="section-label">О ПРИЛОЖЕНИИ</div>
       <div class="group about">
         <div>Версия <span id="version"></span></div>
         <button id="check-update" class="ghost">Проверить обновления</button>
         <label class="opt"><span>Подробный журнал (для диагностики)</span><input type="checkbox" id="set-verbose"></label>
         <button id="open-logs" class="ghost">Открыть папку с журналами</button>
+        <button id="export-diagnostics" class="ghost">Сохранить отчёт для поддержки</button>
+        <div id="diagnostics-status" class="hint">Отчёт не содержит ключей, ссылок подписки и журналов.</div>
         <div id="update-status" class="hint"></div>
       </div>
     </section>
 
     <section id="view-sites" class="view" hidden>
-      <button id="sites-back" class="link back">‹ Настройки</button>
+      <button id="sites-back" class="link back"><svg class="icon" aria-hidden="true"><use href="icons.svg#back"/></svg>Настройки</button>
       <h2>Раздельное туннелирование</h2>
       <div class="group">
         <label class="opt"><span>Включено</span><input type="checkbox" id="sites-enabled"></label>
@@ -147,7 +182,7 @@
     </section>
 
     <section id="view-apps" class="view" hidden>
-      <button id="apps-back" class="link back">‹ Настройки</button>
+      <button id="apps-back" class="link back"><svg class="icon" aria-hidden="true"><use href="icons.svg#back"/></svg>Настройки</button>
       <h2>Приложения</h2>
       <div class="group">
         <label class="opt"><span>Включено</span><input type="checkbox" id="apps-enabled"></label>
@@ -182,10 +217,11 @@
     </section>
 
     <nav class="tabs">
-      <button data-view="home" class="active">Главная</button>
-      <button data-view="servers">Серверы</button>
-      <button data-view="add">Добавить</button>
-      <button data-view="settings">Настройки</button>
+      <button data-view="home" class="active"><svg class="icon" aria-hidden="true"><use href="icons.svg#home"/></svg><span>Главная</span></button>
+      <button data-view="servers"><svg class="icon" aria-hidden="true"><use href="icons.svg#servers"/></svg><span>Серверы</span></button>
+      <button data-view="add"><svg class="icon" aria-hidden="true"><use href="icons.svg#add"/></svg><span>Добавить</span></button>
+      <button data-view="profile"><svg class="icon" aria-hidden="true"><use href="icons.svg#profile"/></svg><span>Профиль</span></button>
+      <button data-view="settings"><svg class="icon" aria-hidden="true"><use href="icons.svg#settings"/></svg><span>Настройки</span></button>
     </nav>
   </main>
   <script src="app.js"></script>

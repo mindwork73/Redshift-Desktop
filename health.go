@@ -4,7 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
-	"net/url"
+	"redshift/internal/healthprobe"
 	"time"
 )
 
@@ -35,14 +35,6 @@ func (a *App) stopHealth() {
 }
 
 func (a *App) healthLoop(ctx context.Context, serverID string) {
-	var proxy *url.URL // follows the port of the running core
-	client := &http.Client{
-		Timeout: healthTimeout,
-		Transport: &http.Transport{
-			Proxy:             func(*http.Request) (*url.URL, error) { return proxy, nil },
-			DisableKeepAlives: true,
-		},
-	}
 	failStreak := 0
 	ticker := time.NewTicker(healthEvery)
 	defer ticker.Stop()
@@ -63,11 +55,17 @@ func (a *App) healthLoop(ctx context.Context, serverID string) {
 			a.emit()
 			return
 		}
-		proxy = st.proxy()
+		transport := &http.Transport{Proxy: http.ProxyURL(st.proxy()), DisableKeepAlives: true}
+		client := &http.Client{Timeout: healthTimeout, Transport: transport}
 		start := time.Now()
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, probeURL, nil)
-		resp, err := client.Do(req)
-		ms := time.Since(start).Milliseconds()
+		probeCtx, cancel := context.WithTimeout(ctx, healthTimeout)
+		latency, err := healthprobe.First(probeCtx, client, healthprobe.DefaultTargets)
+		cancel()
+		transport.CloseIdleConnections()
+		ms := latency.Milliseconds()
+		if err != nil {
+			ms = time.Since(start).Milliseconds()
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -77,7 +75,6 @@ func (a *App) healthLoop(ctx context.Context, serverID string) {
 			a.maybeFailover(serverID, failStreak)
 			continue
 		}
-		resp.Body.Close()
 		if a.dnsDirectOn() {
 			go a.leaveDNSDirect(serverID)
 			return

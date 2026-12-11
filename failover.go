@@ -11,6 +11,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"redshift/internal/core"
+	"redshift/internal/healthprobe"
 	"redshift/internal/singbox"
 	"redshift/internal/store"
 	"redshift/internal/sub"
@@ -164,7 +165,7 @@ func (a *App) probeServer(parent context.Context, s sub.Server) (time.Duration, 
 	}
 	ctx, cancel := context.WithTimeout(parent, failoverProbeLimit+4*time.Second)
 	defer cancel()
-	return core.Probe(ctx, cfg, port, probeURL, failoverProbeLimit)
+	return core.ProbeTargets(ctx, cfg, port, healthprobe.DefaultTargets, failoverProbeLimit)
 }
 
 func (a *App) setNotice(msg string) {

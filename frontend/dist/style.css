@@ -257,3 +257,88 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .tabs { box-shadow: 0 12px 30px rgba(0,0,0,.35), inset 0 1px rgba(255,255,255,.05); }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.header-action { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--glass); color: var(--accent); font-size: 21px; cursor: pointer; }
+.speed-card { margin: 24px 0; padding: 28px 20px; text-align: center; border: 1px solid var(--border); border-radius: 22px; background: linear-gradient(160deg, rgba(38,72,52,.65), rgba(15,27,20,.85)); }
+.speed-value { font-size: 56px; font-weight: 300; line-height: 1.2; margin-top: 20px; color: var(--accent); }
+.speed-metrics { display: flex; justify-content: space-around; gap: 12px; margin-top: 28px; }
+.speed-metrics div { display: flex; flex-direction: column; gap: 6px; }
+.speed-metrics span { color: var(--text-2); font-size: 12px; }
+.speed-metrics strong { font-size: 15px; font-weight: 500; }
+.quick-pick { margin-top: 24px; text-align: center; }
+.quick-servers { display: flex; gap: 8px; margin-top: 12px; }
+.quick-server { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px; border: 1px solid var(--border); border-radius: 16px; color: var(--text); background: rgba(26,32,29,.9); cursor: pointer; }
+.quick-server.selected { border-color: var(--accent); background: var(--accent-soft); }
+.quick-flag { font-size: 22px; }
+.quick-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.tabs { grid-template-columns: repeat(5, 1fr); }
+.profile-hero { margin: 20px 0 14px; padding: 22px; border: 1px solid rgba(114,247,181,.25); border-radius: 20px; background: linear-gradient(140deg, rgba(42,91,61,.65), rgba(17,30,22,.9)); }
+.profile-hero h3 { font-weight: 500; font-size: 20px; margin: 12px 0 8px; }
+.profile-details strong { font-weight: 500; color: var(--accent); }
+/* Android 0.4.7: floating connection-status pill and compact shortcuts. */
+.status-kicker { color: #8ca497; }
+.status-label { display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 999px; border: 1px solid rgba(114,247,181,.14); background: #14261b; font-size: 13px; font-weight: 600; }
+.status-label::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff6b5e; }
+.status-label.on::before { background: var(--accent); }
+.status-label.busy::before { background: var(--warning); }
+.quick-server { border-color: transparent; background: transparent; }
+.quick-server.selected { border-color: transparent; background: transparent; }
+.quick-flag { width: 54px; height: 54px; display: grid; place-items: center; background: #1c3326; border: 1px solid var(--border); border-radius: 50%; }
+.quick-server.selected .quick-flag { border-color: var(--accent); box-shadow: 0 0 18px rgba(114,247,181,.15); }
+
+/* Visual language of Android 0.4.7, adapted to the Windows window. */
+:root { --accent: #2bff88; --accent-soft: rgba(43,255,136,.13); --text-2: #a7b9ae; --text-3: #8a9e91; --bg-top: #041a0e; --bg: #020b06; }
+html, body { background: linear-gradient(180deg, #041a0e, #020b06 70%); }
+.brand { color: #fff; font-size: 19px; font-weight: 500; letter-spacing: 0; }
+.brand span { color: var(--accent); }
+.brand-caption { color: #9bb3a4; }
+.view h2 { font-size: 23px; font-weight: 600; letter-spacing: -.3px; margin: 12px 0 16px; }
+.section-label, .source-title { margin: 20px 2px 8px; color: #9bb3a4; font-size: 10px; font-weight: 600; letter-spacing: 1.15px; }
+.server-search { width: 100%; margin: 0 0 6px; padding: 12px 16px; background: #14261b; border: 1px solid rgba(255,255,255,.12); border-radius: 999px; color: #fff; font: inherit; user-select: text; }
+.server-search::placeholder { color: #91a599; }
+.server-item, .group, .site-scroll, .profile-hero, .speed-card { border: 1px solid rgba(255,255,255,.12); background: rgba(19,40,28,.92); box-shadow: inset 0 1px rgba(255,255,255,.035); }
+.server-item { padding: 13px 14px; border-radius: 18px; }
+.server-item .flag, .server-card .flag { flex: 0 0 42px; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: #1c3326; font-size: 22px; }
+.server-item .ping { font-size: 11px; color: #b6cabd; }
+.server-item.selected { border-color: rgba(43,255,136,.7); background: rgba(30,75,47,.8); }
+.group { padding: 7px 15px; border-radius: 18px; }
+.opt { min-height: 48px; }
+input[type="checkbox"] { appearance: none; flex: 0 0 40px; width: 40px; height: 24px; border: 1px solid rgba(255,255,255,.18); border-radius: 99px; background: #34443b; cursor: pointer; position: relative; }
+input[type="checkbox"]::before { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .18s ease; }
+input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:checked::before { transform: translateX(16px); background: #06351a; }
+.tabs { border-radius: 26px; padding: 6px 4px; background: rgba(20,32,26,.96); }
+.tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 6px 0; font-size: 10px; border-radius: 18px; }
+.tabs button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabs button span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; }
+.tabs button.active { color: var(--accent); background: rgba(43,255,136,.12); }
+button.primary { border-radius: 14px; padding: 12px 16px; }
+.profile-hero { background: linear-gradient(140deg, #1d472b, #13281c); }
+@media (max-width: 390px) { .tabs { margin-left: 8px; margin-right: 8px; } .tabs button { font-size: 9px; } .view { padding-left: 16px; padding-right: 16px; } }
+@media (max-height: 680px) {
+  .top { padding-top: 12px; padding-bottom: 4px; }
+  .status-card { padding: 10px 0 12px; gap: 7px; }
+  .power { width: 106px; height: 106px; margin-top: 5px; }
+  .power svg { width: 44px; height: 44px; }
+  .quick-pick { margin-top: 12px; }
+  .quick-servers { margin-top: 4px; }
+  .quick-server { padding: 6px; gap: 4px; }
+  .quick-flag { width: 42px; height: 42px; }
+}
+
+/* RedShift's own icon family: consistent geometry and no emoji fallback. */
+.icon { width: 20px; height: 20px; display: inline-block; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.header-action .icon { width: 22px; height: 22px; vertical-align: middle; }
+.power .power-icon { width: 54px; height: 54px; }
+.server-card .chev, .chev { width: 17px; height: 17px; color: var(--accent); }
+.quick-title { display: flex; justify-content: center; align-items: center; gap: 5px; }
+.quick-title .icon { width: 14px; height: 14px; color: var(--accent); }
+.icon-button, button.back { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.icon-button .icon, button.back .icon { width: 16px; height: 16px; }
+.feature-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 40px; color: var(--accent); border: 1px solid rgba(43,255,136,.18); border-radius: 14px; background: rgba(43,255,136,.08); }
+.country-flag { width: 100%; height: 100%; display: block; border-radius: 50%; overflow: hidden; }
+.country-code { font-size: 13px; font-weight: 700; color: #b7e9ca; letter-spacing: .5px; }
+.quick-flag, .server-card .flag, .server-item .flag { overflow: hidden; }
+.quick-flag .icon, .server-card .flag .icon, .server-item .flag .icon { width: 21px; height: 21px; color: var(--accent); }
+.site-row .delete-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px; }
+.delete-icon .icon { width: 16px; height: 16px; }
+@media (max-height: 680px) { .power .power-icon { width: 44px; height: 44px; } }

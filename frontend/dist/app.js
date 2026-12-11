@@ -37,6 +37,49 @@ function el(tag, cls, text) {
   return e;
 }
 
+const svgNS = "http://www.w3.org/2000/svg";
+function svgIcon(name) {
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.classList.add("icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(svgNS, "use");
+  use.setAttribute("href", `icons.svg#${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function countryCode(server) {
+  const value = `${server?.flag || ""} ${server?.name || ""}`;
+  const match = value.match(/[\u{1F1E6}-\u{1F1FF}]{2}/u);
+  if (!match) return "";
+  return Array.from(match[0], (c) => String.fromCharCode(c.codePointAt(0) - 0x1f1e6 + 65)).join("");
+}
+
+function serverBadge(server, cls) {
+  const badge = el("span", cls);
+  const code = countryCode(server);
+  badge.setAttribute("role", "img");
+  badge.setAttribute("aria-label", code ? `Регион: ${code}` : "Регион не указан");
+  if (["NL", "RU", "DE", "FR", "US", "EU", "GB", "SG"].includes(code)) {
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.classList.add("country-flag");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS(svgNS, "use");
+    use.setAttribute("href", `flags.svg#${code.toLowerCase()}`);
+    svg.append(use);
+    badge.append(svg);
+  } else if (code) {
+    badge.append(el("span", "country-code", code));
+  } else {
+    badge.append(svgIcon("globe"));
+  }
+  return badge;
+}
+
+function serverName(server) {
+  return (server?.name || "").replace(/^[\u{1F1E6}-\u{1F1FF}]{2}\s*/u, "");
+}
+
 function shortURL(u) {
   if (u.startsWith("vpn://")) return "Ключ AmneziaWG";
   if (/^[a-z0-9]+:\/\//.test(u) && !u.startsWith("http")) return u.split("://")[0] + "://…";
@@ -73,13 +116,25 @@ function render() {
   if (!state.connected) $("latency").textContent = "";
 
   const current = findServer(state.selected);
-  $("current-flag").textContent = current ? current.flag || "🌐" : "🌐";
-  $("current-name").textContent = current ? current.name : "Сервер не выбран";
+  $("current-flag").replaceWith(Object.assign(serverBadge(current, "flag"), {id: "current-flag"}));
+  $("current-name").textContent = current ? serverName(current) : "Сервер не выбран";
   $("current-proto").textContent = current ? describe(current) : "Добавьте подписку или ключ";
+  const quick = allServers().slice(0, 3);
+  $("quick-pick").hidden = quick.length === 0;
+  $("quick-servers").replaceChildren();
+  for (const server of quick) {
+    const button = el("button", "quick-server" + (server.id === state.selected ? " selected" : ""));
+    button.append(serverBadge(server, "quick-flag"), el("span", "quick-name", serverName(server)));
+    button.onclick = () => act(() => api().Select(server.id), true);
+    $("quick-servers").append(button);
+  }
 
   const profileText = (state.sources || []).map((s) => formatProfile(s.profile)).filter(Boolean)[0] || "";
   $("profile").hidden = !profileText;
   $("profile").textContent = profileText;
+  $("profile-detail").textContent = profileText || "Информация о тарифе и сроке не получена";
+  $("profile-sources").textContent = String((state.sources || []).filter((s) => !s.isLink).length);
+  $("profile-servers").textContent = String(allServers().length);
 
   $("notice").hidden = !state.notice;
   $("notice").textContent = state.notice || "";
@@ -99,18 +154,24 @@ function renderServers() {
     list.append(el("p", "hint", "Серверов пока нет. Откройте «Добавить»."));
     return;
   }
+  const query = $("server-search").value.trim().toLocaleLowerCase();
+  let visible = 0;
   for (const src of sources) {
+    const matches = (src.servers || []).filter((s) => !query || `${s.name || ""} ${s.protocol || ""} ${s.network || ""}`.toLocaleLowerCase().includes(query));
+    if (!matches.length) continue;
     list.append(el("div", "source-title", src.isLink ? "Ключи" : "Подписка · " + shortURL(src.url)));
-    for (const s of src.servers || []) {
+    for (const s of matches) {
+      visible++;
       const item = el("button", "server-item" + (s.id === state.selected ? " selected" : ""));
-      item.append(el("span", "flag", s.flag || "🌐"));
+      item.append(serverBadge(s, "flag"));
       const text = el("span", "server-text");
-      text.append(el("span", "server-name", s.name), el("span", "server-proto", describe(s)));
+      text.append(el("span", "server-name", serverName(s)), el("span", "server-proto", describe(s)));
       item.append(text, el("span", "ping", pings[s.id] || ""));
       item.onclick = () => act(() => api().Select(s.id), true);
       list.append(item);
     }
   }
+  if (!visible) list.append(el("p", "hint", "По вашему запросу серверы не найдены."));
 }
 
 function renderSources() {
@@ -229,8 +290,8 @@ async function pingAll() {
 }
 
 function show(view) {
-  for (const v of ["home", "servers", "add", "settings", "sites", "apps"]) $("view-" + v).hidden = v !== view;
-  const tab = view === "sites" || view === "apps" ? "settings" : view;
+  for (const v of ["home", "speed", "servers", "add", "profile", "settings", "sites", "apps"]) $("view-" + v).hidden = v !== view;
+  const tab = view === "sites" || view === "apps" ? "settings" : view === "speed" ? "home" : view;
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.view === tab));
   if (view === "servers") pingAll();
   if (view === "sites") openSites();
@@ -238,6 +299,33 @@ function show(view) {
 }
 
 function wire() {
+  $("server-search").addEventListener("input", renderServers);
+  $("profile-add").onclick = () => show("add");
+  $("profile-bot").onclick = () => api().OpenBot();
+  let speedRunning = false;
+  $("open-speed").onclick = () => {
+    if (!speedRunning) $("speed-status").textContent = state?.connected ? "Готово к измерению." : "Для измерения подключите VPN.";
+    show("speed");
+  };
+  $("speed-back").onclick = () => show("home");
+  $("speed-start").onclick = async () => {
+    if (speedRunning) { await api().CancelSpeedTest(); return; }
+    if (!state?.connected) { $("speed-status").textContent = "Сначала подключите VPN."; return; }
+    speedRunning = true;
+    $("speed-start").textContent = "Остановить";
+    $("speed-status").textContent = "Измеряем задержку, скачивание и отдачу…";
+    $("speed-value").textContent = "—";
+    $("speed-latency").textContent = "—";
+    $("speed-upload").textContent = "—";
+    try {
+      const result = await api().RunSpeedTest();
+      $("speed-value").textContent = result.downloadMbps.toFixed(1);
+      $("speed-latency").textContent = `${result.latencyMs} мс`;
+      $("speed-upload").textContent = `${result.uploadMbps.toFixed(1)} Мбит/с`;
+      $("speed-status").textContent = "Измерение завершено.";
+    } catch (e) { $("speed-status").textContent = "Тест не завершён: " + String(e).replace(/^Error:\s*/, ""); }
+    finally { speedRunning = false; $("speed-start").textContent = "Начать тест"; }
+  };
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => show(b.dataset.view)));
   $("power").onclick = togglePower;
   $("current-server").onclick = () => show("servers");
@@ -311,6 +399,10 @@ function wire() {
   };
   $("update-install").onclick = installUpdate;
   $("open-logs").onclick = () => api().OpenLogs();
+  $("export-diagnostics").onclick = async () => {
+    try { const path = await api().ExportDiagnostics(); if (path) $("diagnostics-status").textContent = "Отчёт сохранён. Его можно передать поддержке."; }
+    catch (e) { $("diagnostics-status").textContent = "Не удалось сохранить отчёт: " + String(e).replace(/^Error:\s*/, ""); }
+  };
   window.runtime.EventsOn("update", showUpdate);
   window.runtime.EventsOn("update-progress", (p) => {
     const text = p.stage === "install" ? "Устанавливаем, RedShift перезапустится…" : `Скачиваем… ${p.percent}%`;
@@ -403,7 +495,9 @@ function renderSiteList() {
     const row = el("div", "site-row");
     row.append(el("span", "host", e.hostname));
     if (e.ip) row.append(el("span", "ip", e.ip));
-    const del = el("button", "", "×");
+    const del = el("button", "delete-icon");
+    del.append(svgIcon("close"));
+    del.setAttribute("aria-label", "Удалить " + (e.hostname || e.ip || "запись"));
     del.title = "Удалить";
     del.onclick = () => sitesChange(() => api().RemoveSites(editingMode(), [e.hostname]), `Удалено: ${e.hostname}`);
     row.append(del);
@@ -572,7 +666,9 @@ function renderApps() {
     if (e.includes("\\")) text.append(el("span", "ip", e));
     else text.append(el("span", "ip", "любая папка"));
     row.append(text);
-    const del = el("button", "", "×");
+    const del = el("button", "delete-icon");
+    del.append(svgIcon("close"));
+    del.setAttribute("aria-label", "Удалить " + appName(e));
     del.title = "Удалить";
     del.onclick = () => appsChange(() => api().RemoveApp(e), `Удалено: ${appName(e)}`);
     row.append(del);

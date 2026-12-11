@@ -18,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"redshift/internal/apps"
+	"redshift/internal/healthprobe"
 	"redshift/internal/singbox"
 	"redshift/internal/sites"
 	"redshift/internal/store"
@@ -47,6 +48,8 @@ type App struct {
 	healthStop context.CancelFunc
 	fo         failoverState
 	dnsDirect  bool // server down and no replacement: DNS goes direct
+	speedMu    sync.Mutex
+	speedStop  context.CancelFunc
 }
 
 type State struct {
@@ -415,14 +418,14 @@ func (a *App) TestConnection() (int, error) {
 		return 0, errors.New("не подключено")
 	}
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(st.proxy())}}
-	start := time.Now()
-	resp, err := client.Get(probeURL)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	latency, err := healthprobe.First(ctx, client, healthprobe.DefaultTargets)
 	if err != nil {
 		log.Printf("probe: failed: %v", err)
 		return 0, errors.New("туннель поднят, но через него нет ответа (10 с). Подробности — в журнале core.log")
 	}
-	resp.Body.Close()
-	ms := int(time.Since(start).Milliseconds())
+	ms := int(latency.Milliseconds())
 	log.Printf("probe: ok %d ms", ms)
 	return ms, nil
 }

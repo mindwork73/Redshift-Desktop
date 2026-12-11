@@ -2,11 +2,11 @@ package core
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/url"
+	"redshift/internal/healthprobe"
 	"strconv"
 	"time"
 
@@ -29,6 +29,10 @@ func FreePort() (int, error) {
 // through its local proxy port and shuts the core down again. It returns the
 // time the request took.
 func Probe(ctx context.Context, config []byte, port int, target string, timeout time.Duration) (time.Duration, error) {
+	return ProbeTargets(ctx, config, port, []healthprobe.Target{{URL: target}}, timeout)
+}
+
+func ProbeTargets(ctx context.Context, config []byte, port int, targets []healthprobe.Target, timeout time.Duration) (time.Duration, error) {
 	base := baseContext()
 	opts, err := json.UnmarshalExtendedContext[option.Options](base, config)
 	if err != nil {
@@ -49,18 +53,5 @@ func Probe(ctx context.Context, config []byte, port int, target string, timeout 
 		Timeout:   timeout,
 		Transport: &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true},
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return 0, err
-	}
-	start := time.Now()
-	resp, err := client.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return 0, errors.New("HTTP " + strconv.Itoa(resp.StatusCode))
-	}
-	return time.Since(start), nil
+	return healthprobe.First(ctx, client, targets)
 }
