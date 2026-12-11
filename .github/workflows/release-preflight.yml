@@ -1,0 +1,23 @@
+name: Windows release preflight
+on:
+  push:
+    branches: [work/preflight-0123]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        old: ["0.1.14", "0.1.21"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify upgrade and service
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_VERSION: ${{ matrix.old }}
+        run: ./tools/preflight-0123.ps1
